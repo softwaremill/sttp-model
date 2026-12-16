@@ -35,6 +35,29 @@ case class Range(start: Option[Long], end: Option[Long], unit: String) {
     if (end.isDefined && start.isDefined) end.get - start.get + 1
     else 0
 
+  /** The range to serve from content of the given size, as described in RFC 9110 §14.1.2: an end past the content, or a
+    * missing end, becomes the last byte; a suffix range (only `end` set, being the suffix length) becomes the last
+    * `end` bytes, or the whole content if it is shorter.
+    *
+    * @return
+    *   `None` if the range can't be satisfied; otherwise a range with both `start` and `end` set, where
+    *   `0 <= start <= end < contentSize`. Such a range can be used with [[toContentRange]] and [[contentLength]].
+    */
+  def resolve(contentSize: Long): Option[Range] = {
+    val last = contentSize - 1
+    (start, end) match {
+      case (Some(s), e) if s < contentSize && e.forall(s <= _) =>
+        Some(Range(Some(s), Some(e.fold(last)(math.min(_, last))), unit))
+      case (None, Some(suffixLength)) if suffixLength > 0 && contentSize > 0 =>
+        Some(Range(Some(math.max(0L, contentSize - suffixLength)), Some(last), unit))
+      case _ => None
+    }
+  }
+
+  @deprecated(
+    "Use resolve(contentSize). isValid rejects ranges which should be served (ending past the content, or a suffix longer than the content), and accepts an empty suffix range.",
+    "1.10.0"
+  )
   def isValid(contentSize: Long): Boolean =
     (start, end) match {
       case (Some(_start), Some(_end)) => _start <= _end && _end < contentSize

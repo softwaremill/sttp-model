@@ -121,6 +121,52 @@ class RangeTest extends AnyFlatSpec with Matchers {
     Range(None, None, ContentRangeUnits.Bytes).isValid(250) shouldBe false
   }
 
+  private def bytes(start: Option[Long], end: Option[Long]) = Range(start, end, ContentRangeUnits.Bytes)
+
+  it should "resolve a range within the content" in {
+    bytes(Some(0), Some(4)).resolve(10) shouldBe Some(bytes(Some(0), Some(4)))
+  }
+
+  it should "resolve a range ending past the content to end at the last byte" in {
+    bytes(Some(0), Some(11)).resolve(10) shouldBe Some(bytes(Some(0), Some(9)))
+  }
+
+  it should "resolve a range without an end to end at the last byte" in {
+    bytes(Some(5), None).resolve(10) shouldBe Some(bytes(Some(5), Some(9)))
+  }
+
+  it should "not resolve a range starting past the content" in {
+    bytes(Some(10), None).resolve(10) shouldBe None
+    bytes(Some(10), Some(12)).resolve(10) shouldBe None
+  }
+
+  it should "resolve a suffix range to the last bytes" in {
+    bytes(None, Some(3)).resolve(10) shouldBe Some(bytes(Some(7), Some(9)))
+  }
+
+  it should "resolve a suffix range longer than the content to the whole content" in {
+    bytes(None, Some(20)).resolve(10) shouldBe Some(bytes(Some(0), Some(9)))
+  }
+
+  it should "not resolve an empty suffix range" in {
+    bytes(None, Some(0)).resolve(10) shouldBe None
+  }
+
+  it should "not resolve any range of empty content" in {
+    bytes(Some(0), None).resolve(0) shouldBe None
+    bytes(None, Some(5)).resolve(0) shouldBe None
+  }
+
+  it should "not resolve a range without start and end, or with start after end" in {
+    bytes(None, None).resolve(10) shouldBe None
+    bytes(Some(5), Some(3)).resolve(10) shouldBe None
+  }
+
+  it should "map a resolved suffix range to a content range" in {
+    bytes(None, Some(3)).resolve(10).map(_.toContentRange(10)) shouldBe
+      Some(ContentRange(ContentRangeUnits.Bytes, Some((7L, 9L)), Some(10L)))
+  }
+
   it should "calculate content length" in {
     Range(Some(100), Some(200), ContentRangeUnits.Bytes).contentLength shouldBe 101
   }
