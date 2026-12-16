@@ -56,7 +56,7 @@ case class Range(start: Option[Long], end: Option[Long], unit: String) {
 
   @deprecated(
     "Use resolve(contentSize). isValid rejects ranges which should be served (ending past the content, or a suffix longer than the content), and accepts an empty suffix range.",
-    "1.10.0"
+    "1.9.1"
   )
   def isValid(contentSize: Long): Boolean =
     (start, end) match {
