@@ -33,6 +33,8 @@ object Cookie {
   private[model] def validateValue(value: String): Option[String] =
     if (AllowedValueCharacters.unapplySeq(value).isEmpty) {
       Some("Cookie value can not contain control characters")
+    } else if (value.contains(';')) {
+      Some("Cookie value can not contain ;")
     } else None
 
   /** @throws IllegalArgumentException
@@ -97,6 +99,11 @@ object CookieValueWithMeta {
       Some(s"Value of directive $directiveName name can contain any characters except ; and control characters")
     } else None
 
+  private def validateOtherDirective(directive: (String, Option[String])): Option[String] = {
+    val (name, value) = directive
+    validateToken("Cookie directive name", name).orElse(value.flatMap(validateDirectiveValue(name, _)))
+  }
+
   def unsafeApply(
       value: String,
       expires: Option[Instant] = None,
@@ -124,7 +131,8 @@ object CookieValueWithMeta {
     Cookie
       .validateValue(value)
       .orElse(path.flatMap(validateDirectiveValue("path", _)))
-      .orElse(domain.flatMap(validateDirectiveValue("domain", _))) match {
+      .orElse(domain.flatMap(validateDirectiveValue("domain", _)))
+      .orElse(otherDirectives.iterator.map(validateOtherDirective).collectFirst { case Some(e) => e }) match {
       case None => Right(apply(value, expires, maxAge, domain, path, secure, httpOnly, sameSite, otherDirectives))
       case Some(error) => Left(error)
     }
@@ -134,6 +142,9 @@ object CookieValueWithMeta {
   *
   * All `String` values should be already encoded (if necessary), as when serialised, they end up unmodified in the
   * header.
+  *
+  * Like `apply`, the setters (e.g. `value`, `domain`, `otherDirective`) don't validate; use `safeApply` or
+  * `unsafeApply` for untrusted input.
   */
 case class CookieWithMeta(
     name: String,
@@ -291,7 +302,21 @@ object CookieWithMeta {
         }
       case (k, v) => result = result.map(_.otherDirective((k, v)))
     }
-    result
+    // apply and the setters used above don't validate
+    result.flatMap(c =>
+      safeApply(
+        c.name,
+        c.value,
+        c.expires,
+        c.maxAge,
+        c.domain,
+        c.path,
+        c.secure,
+        c.httpOnly,
+        c.sameSite,
+        c.otherDirectives
+      )
+    )
   }
 
   def unsafeParse(s: String): CookieWithMeta = parse(s).getOrThrow

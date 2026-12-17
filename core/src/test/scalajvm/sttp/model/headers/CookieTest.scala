@@ -49,6 +49,9 @@ class CookieTest extends AnyFlatSpec with Matchers {
         )
       )
     ),
+    "x=y; a=b c=/d,e" -> Right(
+      CookieWithMeta.unsafeApply("x", "y", otherDirectives = Map("a" -> Some("b c=/d,e")))
+    ),
     "x=y; SameSite= Strict" -> Right(
       CookieWithMeta.unsafeApply(
         "x",
@@ -124,5 +127,45 @@ class CookieTest extends AnyFlatSpec with Matchers {
 
   it should "not create a cookie containing control characters" in {
     Cookie.parse("x=y\ra=b") shouldBe Left("Cookie value can not contain control characters")
+  }
+
+  it should "not create a cookie with a value containing ;" in {
+    Cookie.safeApply("x", "y; a=b").isLeft shouldBe true
+  }
+
+  it should "not create a cookie with meta with a value containing ;" in {
+    CookieWithMeta
+      .safeApply("session", "x; Domain=attacker.example.net; Path=/; SameSite=None", secure = true, httpOnly = true)
+      .isLeft shouldBe true
+  }
+
+  for (
+    (label, otherDirectives) <- List(
+      "name with ;" -> Map("a;b" -> None),
+      "name with CR/LF" -> Map("a\r\nb" -> None),
+      "name with =" -> Map("Domain=attacker.example.net" -> None),
+      "value with ;" -> Map("a" -> Some("b; Domain=attacker.example.net")),
+      "value with CR/LF" -> Map("a" -> Some("b\r\nSet-Cookie: x=y"))
+    )
+  ) {
+    it should s"not create a cookie with meta with an other directive $label" in {
+      CookieWithMeta.safeApply("x", "y", otherDirectives = otherDirectives).isLeft shouldBe true
+    }
+  }
+
+  for (
+    (label, header) <- List(
+      "a name with a separator" -> "a b=c",
+      "a value with CR/LF" -> "x=a\r\nb",
+      "a domain with CR/LF" -> "x=y; Domain=a\r\nb",
+      "a path with CR/LF" -> "x=y; Path=/a\r\nb",
+      "an other directive name with a separator" -> "x=y; a b=c",
+      "an other directive name with CR/LF" -> "x=y; a\r\nb=c",
+      "an other directive value with CR/LF" -> "x=y; a=b\r\nc"
+    )
+  ) {
+    it should s"not parse a cookie with meta with $label" in {
+      CookieWithMeta.parse(header).isLeft shouldBe true
+    }
   }
 }
