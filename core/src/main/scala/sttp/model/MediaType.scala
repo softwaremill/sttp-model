@@ -1,8 +1,7 @@
 package sttp.model
 
 import sttp.model.ContentTypeRange.Wildcard
-import sttp.model.internal.Patterns
-import sttp.model.internal.Rfc2616._
+import sttp.model.internal.{Patterns, Rfc9110}
 import sttp.model.internal.Validate._
 
 import java.nio.charset.Charset
@@ -69,11 +68,11 @@ case class MediaType(
     val sb = new java.lang.StringBuilder(32) // "application/json; charset=utf-8".length == 31 ;)
     sb.append(mainType).append('/').append(subType)
     charset match {
-      case x: Some[String] => sb.append("; charset=").append(x.value)
+      case x: Some[String] => Rfc9110.appendParameterValue(sb.append("; charset="), x.value)
       case _               => ()
     }
     otherParameters.foreach { case (p, v) =>
-      if (p != "charset") sb.append("; ").append(p).append('=').append(v)
+      if (p != "charset") Rfc9110.appendParameterValue(sb.append("; ").append(p).append('='), v)
       else ()
     }
     sb.toString
@@ -99,6 +98,10 @@ case class MediaType(
 /** For a description of the behavior of `apply`, `parse`, `safeApply` and `unsafeApply` methods, see [[sttp.model]]. */
 object MediaType extends MediaTypes {
 
+  private def validateParameterValue(name: String, v: String): Option[String] =
+    if (v.forall(Rfc9110.isQuotedStringCharacter)) None
+    else Some(s"Value of parameter $name can not contain control characters or characters above 0xFF")
+
   /** @throws IllegalArgumentException
     *   If the main type or subt type contain illegal characters.
     */
@@ -116,12 +119,15 @@ object MediaType extends MediaTypes {
       charset: Option[String] = None,
       parameters: Map[String, String] = Map.empty
   ): Either[String, MediaType] =
-    validateToken("Main type", mainType)
-      .orElse(validateToken("Sub type", subType))
-      .orElse(charset.flatMap(validateToken("Charset", _)))
-      .orElse(parameters.collectFirst {
-        case (p, v) if validateToken(p, v).isDefined => validateToken(p, v).get
-      }) match {
+    Rfc9110
+      .validateToken("Main type", mainType)
+      .orElse(Rfc9110.validateToken("Sub type", subType))
+      .orElse(charset.flatMap(Rfc9110.validateToken("Charset", _)))
+      .orElse(
+        parameters.iterator
+          .map { case (p, v) => Rfc9110.validateToken("Parameter name", p).orElse(validateParameterValue(p, v)) }
+          .collectFirst { case Some(e) => e }
+      ) match {
       case None        => Right(apply(mainType, subType, charset, parameters))
       case Some(error) => Left(error)
     }
@@ -138,7 +144,7 @@ object MediaType extends MediaTypes {
       }
       Patterns
         .parseMediaTypeParameters(t, offset = typeSubtype.end())
-        .map(params => MediaType(mainType, subType, params.get("charset"), params - "charset"))
+        .flatMap(params => safeApply(mainType, subType, params.get("charset"), params - "charset"))
     } else Left(s"""No subtype found for: "$t"""")
   }
 

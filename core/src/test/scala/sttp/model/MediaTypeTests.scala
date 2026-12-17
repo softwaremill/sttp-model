@@ -51,8 +51,51 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     MediaType.safeApply("text", "p=lain") should matchPattern { case Left(_) => }
     MediaType.safeApply("text", "plain", Some("UTF=8")) should matchPattern { case Left(_) => }
     MediaType.safeApply("text", "plain") shouldBe Right(MediaType.TextPlain)
-    MediaType.safeApply("text", "plain", None, Map("a" -> "{1}")) should matchPattern { case Left(_) => }
-    MediaType.safeApply("text", "plain", None, Map("a" -> "/1/")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("a" -> "1\r\n")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("a" -> "\u0100")) should matchPattern { case Left(_) => }
+  }
+
+  it should "not create a media type with an invalid parameter name" in {
+    MediaType.safeApply("text", "plain", None, Map("a;b" -> "1")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("a\r\nb" -> "1")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("\u010d\u010a" -> "1")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("" -> "1")) should matchPattern { case Left(_) => }
+  }
+
+  it should "not create a media type with a non-ASCII or empty type or charset" in {
+    MediaType.safeApply("t\u00e9xt", "plain") should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "") should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", Some("\u0085")) should matchPattern { case Left(_) => }
+  }
+
+  it should "not parse a media type with control characters in a quoted parameter value" in {
+    MediaType.parse("text/plain; a=\"x\r\nInjected: y\"") should matchPattern { case Left(_) => }
+  }
+
+  it should "quote a parsed parameter value which is not a token when serializing" in {
+    MediaType.parse("text/plain; a=\"b; c=d\"").map(_.toString) shouldBe Right("text/plain; a=\"b; c=d\"")
+  }
+
+  it should "quote a parameter value which is not a token when serializing" in {
+    MediaType.safeApply("text", "plain", None, Map("a" -> "{1}", "b" -> "x\"y")).map(_.toString) shouldBe
+      Right("text/plain; a=\"{1}\"; b=\"x\\\"y\"")
+  }
+
+  it should "parse a quoted parameter value with an escaped character" in {
+    MediaType.parse("text/plain; a=\"x\\\"y\"").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"y"))
+  }
+
+  it should "parse a long quoted parameter value" in {
+    val v = "x" * 100000
+    MediaType.parse(s"""text/plain; a="$v"""").map(_.otherParameters) shouldBe Right(Map("a" -> v))
+  }
+
+  it should "parse a quoted parameter value with an escaped non-ASCII character" in {
+    MediaType.parse("text/plain; a=\"x\\\u0085y\"").map(_.otherParameters) shouldBe Right(Map("a" -> "x\u0085y"))
+  }
+
+  it should "not parse a media type with a charset which is not a token" in {
+    MediaType.parse("text/plain; charset=\"a b\"") should matchPattern { case Left(_) => }
   }
 
   it should "throw exceptions on invalid media types" in {

@@ -15,4 +15,34 @@ private[model] object Rfc9110 {
           .replaceAll("\n", " ")
       )
   }
+
+  private val TokenCharacters = FastCharSet(
+    (('a' to 'z') ++ ('A' to 'Z') ++ ('0' to '9')).toSet ++ "!#$%&'*+-.^_`|~".toSet
+  )
+
+  private def isToken(v: String): Boolean = v.nonEmpty && v.forall(TokenCharacters.contains)
+
+  // https://www.rfc-editor.org/rfc/rfc9110#section-5.6.2
+  // stricter than Rfc2616.validateToken: also rejects empty and non-ASCII values
+  def validateToken(component: String, v: String): Option[String] =
+    if (isToken(v)) None
+    else Some(s"$component must be non-empty and contain only letters, digits or any of: !#$$%&'*+-.^_`|~")
+
+  /** Characters allowed in a quoted-string, either directly or escaped (see
+    * https://www.rfc-editor.org/rfc/rfc9110#section-5.6.4). `"` and `\` must be escaped.
+    */
+  def isQuotedStringCharacter(c: Char): Boolean =
+    c == '\t' || (c >= ' ' && c <= '~') || (c >= '\u0080' && c <= '\u00ff')
+
+  /** Appends a parameter value as a token, or as a quoted-string if it's not a valid token. */
+  def appendParameterValue(sb: java.lang.StringBuilder, v: String): java.lang.StringBuilder =
+    if (isToken(v)) sb.append(v)
+    else {
+      sb.append('"')
+      v.foreach { c =>
+        if (c == '"' || c == '\\') sb.append('\\') else ()
+        sb.append(c)
+      }
+      sb.append('"')
+    }
 }
