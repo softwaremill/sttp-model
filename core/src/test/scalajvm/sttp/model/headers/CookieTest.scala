@@ -49,6 +49,8 @@ class CookieTest extends AnyFlatSpec with Matchers {
         )
       )
     ),
+    "x=y; Path=/; " -> Right(CookieWithMeta.unsafeApply("x", "y", path = Some("/"))),
+    "x=y;; Secure" -> Right(CookieWithMeta.unsafeApply("x", "y", secure = true)),
     "x=y; a=b c=/d,e" -> Right(
       CookieWithMeta.unsafeApply("x", "y", otherDirectives = Map("a" -> Some("b c=/d,e")))
     ),
@@ -135,6 +137,12 @@ class CookieTest extends AnyFlatSpec with Matchers {
       CookieWithMeta.safeApply(name, "y").isLeft shouldBe true
       CookieValueWithMeta.safeApply("y", otherDirectives = Map(name -> None)).isLeft shouldBe true
     }
+  }
+
+  it should "create a cookie and a cookie directive with a name using all token characters" in {
+    val name = "aZ09!#$%&'*+-.^_`|~"
+    Cookie.safeApply(name, "y").isRight shouldBe true
+    CookieValueWithMeta.safeApply("y", otherDirectives = Map(name -> None)).isRight shouldBe true
   }
 
   it should "skip empty cookie pairs when parsing" in {

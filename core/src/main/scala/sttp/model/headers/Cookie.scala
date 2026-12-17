@@ -53,7 +53,7 @@ object Cookie {
     val cs = List.newBuilder[Cookie]
     var i = 0
     while (i < ss.length) {
-      // e.g. in "a=b; ", the segment after the last ; is blank
+      // blank segments (e.g. after a trailing "; ") hold no cookie
       if (ss(i).trim.nonEmpty) {
         val vs = ss(i).split("=", 2)
         (if (vs.length == 1) Cookie.safeApply(vs(0).trim, "")
@@ -281,7 +281,8 @@ object CookieWithMeta {
     val (first, other) = (components.head.trim, components.tail)
     val (name, value) = splitkv(first)
     var result: Either[String, CookieWithMeta] = Right(CookieWithMeta.apply(name, value.getOrElse("")))
-    other.map(splitkv).foreach {
+    // blank segments (e.g. after a trailing "; ") hold no directive
+    other.filter(_.trim.nonEmpty).map(splitkv).foreach {
       case (ci"expires", Some(v)) =>
         Header.parseHttpDate(v) match {
           case Right(expires) => result = result.map(_.expires(Some(expires)))
