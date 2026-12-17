@@ -76,6 +76,21 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     }
   }
 
+  // \u017f (long s) is equal to s, ignoring case
+  it should "have the same hash code for media types differing only in case" in {
+    MediaType("text", "\u017f") shouldBe MediaType("text", "S")
+    MediaType("text", "\u017f").hashCode shouldBe MediaType("text", "S").hashCode
+  }
+
+  it should "match a range with parameters ignoring case" in {
+    MediaType("text", "html", None, Map("a" -> "\u017f"))
+      .matches(ContentTypeRange("text", "html", "*", Map("a" -> "S"))) shouldBe true
+  }
+
+  it should "ignore the q parameter in a range ignoring case" in {
+    MediaType.TextHtml.matches(ContentTypeRange("text", "html", "*", Map("Q" -> "0.5"))) shouldBe true
+  }
+
   it should "validate media types" in {
     MediaType.safeApply("text", "p=lain") should matchPattern { case Left(_) => }
     MediaType.safeApply("text", "plain", Some("UTF=8")) should matchPattern { case Left(_) => }

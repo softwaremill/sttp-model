@@ -16,4 +16,11 @@ class MethodTest extends AnyFlatSpec with Matchers {
     Method.unsafeApply("trace") shouldBe Method.unsafeApply("TRACE")
     Method.unsafeApply("query") shouldBe Method.unsafeApply("QUERY")
   }
+
+  // \u017f (long s) upper-cases to S
+  for (method <- List("", "optio\u017f", "\u010d\u010a")) {
+    "safeApply" should s"not create a method which isn't a token: $method" in {
+      Method.safeApply(method).isLeft shouldBe true
+    }
+  }
 }

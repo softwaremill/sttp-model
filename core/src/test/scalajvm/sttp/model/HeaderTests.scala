@@ -31,6 +31,21 @@ class HeaderTests extends AnyFlatSpec with Matchers {
     Header.safeApply(HeaderNames.Authorization, "x \t y  z") should matchPattern { case Right(_) => }
   }
 
+  it should "not create a header with a name which isn't a token" in {
+    Header.safeApply("", "a") should matchPattern { case Left(_) => }
+    Header.safeApply("\u010d\u010a", "a") should matchPattern { case Left(_) => }
+  }
+
+  // \u017f (long s) is equal to s, ignoring case
+  it should "have the same hash code for headers with names differing only in case" in {
+    Header("\u017fet-cookie", "a") shouldBe Header("Set-Cookie", "a")
+    Header("\u017fet-cookie", "a").hashCode shouldBe Header("Set-Cookie", "a").hashCode
+  }
+
+  it should "check if a header is sensitive ignoring case, as in Header.is" in {
+    HeaderNames.isSensitive("\u017fet-cookie") shouldBe true
+  }
+
   it should "throw exceptions on invalid headers" in {
     an[IllegalArgumentException] shouldBe thrownBy(Header.unsafeApply("Aut ho", "a bc"))
     an[IllegalArgumentException] shouldBe thrownBy(Header.unsafeApply(HeaderNames.Authorization, " xy z"))

@@ -2,7 +2,8 @@ package sttp.model
 
 import internal.Validate._
 import sttp.model.internal.Validate
-import sttp.model.internal.Rfc2616.validateToken
+import sttp.model.internal.CaseConversion
+import sttp.model.internal.Rfc9110.validateToken
 
 case class Method(method: String) extends AnyVal {
   override def toString: String = method
@@ -14,9 +15,9 @@ case class Method(method: String) extends AnyVal {
 object Method extends Methods {
 
   /** @throws IllegalArgumentException If the method value is not a valid token. */
-  def unsafeApply(method: String): Method = safeApply(method.toUpperCase).getOrThrow
+  def unsafeApply(method: String): Method = safeApply(method).getOrThrow
   def safeApply(method: String): Either[String, Method] =
-    Validate.all(validateToken("Method", method))(apply(method.toUpperCase))
+    Validate.all(validateToken("Method", method))(apply(CaseConversion.toUpperCaseAscii(method)))
 
   /** An HTTP method is idempotent if an identical request can be made once or several times in a row with the same
     * effect while leaving the server in the same state.

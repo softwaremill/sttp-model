@@ -11,6 +11,13 @@ class ContentTypeRangeTests extends AnyFlatSpec with Matchers {
     ContentTypeRange.exactNoCharset(MediaType.TextPlainUtf8).toString shouldBe "text/plain"
   }
 
+  // \u017f (long s) is equal to s, ignoring case
+  it should "have the same hash code for ranges differing only in case" in {
+    ContentTypeRange("text", "\u017f", "*", Map.empty) shouldBe ContentTypeRange("text", "S", "*", Map.empty)
+    ContentTypeRange("text", "\u017f", "*", Map.empty).hashCode shouldBe
+      ContentTypeRange("text", "S", "*", Map.empty).hashCode
+  }
+
   it should "quote parameter values which are not tokens when serializing" in {
     val range = ContentTypeRange("text", "plain", "*", Map("a" -> "b; c=d"))
     range.toString shouldBe "text/plain; a=\"b; c=d\""

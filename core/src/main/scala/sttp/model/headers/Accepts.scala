@@ -1,7 +1,7 @@
 package sttp.model.headers
 
 import sttp.model.ContentTypeRange._
-import sttp.model.internal.{Patterns, Rfc9110}
+import sttp.model.internal.{CaseConversion, Patterns, Rfc9110}
 import sttp.model.internal.Validate._
 import sttp.model.{ContentTypeRange, Header, HeaderNames, MediaType}
 
@@ -104,7 +104,7 @@ object Accepts {
       Rfc9110.validateToken("Charset", charset).map(e => s"""$e for: "$entry"""").toLeft(()).flatMap { _ =>
         Patterns
           .parseMediaTypeParameters(entry, offset = name.end())
-          .flatMap(qValueFrom(_).map(Patterns.toLowerCaseAscii(charset) -> _))
+          .flatMap(qValueFrom(_).map(CaseConversion.toLowerCaseAscii(charset) -> _))
       }
     } else Left(s"""No charset found for: "$entry"""")
   }
@@ -129,7 +129,7 @@ object Accepts {
   private def qValue(mt: MediaType): Either[String, Float] = qValueFrom(mt.otherParameters)
 
   private def qValueFrom(parameters: Map[String, String]): Either[String, Float] =
-    parameters.get("q") match {
+    parameters.collectFirst { case (name, value) if name.equalsIgnoreCase("q") => value } match {
       case None    => Right(1f)
       case Some(q) =>
         val qValue = Patterns.QValue.matcher(q)

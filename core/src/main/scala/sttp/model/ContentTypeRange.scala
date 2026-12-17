@@ -1,7 +1,7 @@
 package sttp.model
 
 import sttp.model.ContentTypeRange.{Wildcard, EmptyParameters}
-import sttp.model.internal.Rfc9110
+import sttp.model.internal.{CaseConversion, Rfc9110}
 
 case class ContentTypeRange(mainType: String, subType: String, charset: String, otherParameters: Map[String, String]) {
   // required for binary compatibility
@@ -34,7 +34,7 @@ case class ContentTypeRange(mainType: String, subType: String, charset: String, 
     sb.toString
   }
 
-  override def hashCode(): Int = toString.toLowerCase.hashCode
+  override def hashCode(): Int = CaseConversion.caseFold(toString).hashCode
 
   override def equals(that: Any): Boolean =
     that match {

@@ -1,7 +1,7 @@
 package sttp.model
 
 import sttp.model.ContentTypeRange.Wildcard
-import sttp.model.internal.{Patterns, Rfc9110}
+import sttp.model.internal.{CaseConversion, Patterns, Rfc9110}
 import sttp.model.internal.Validate._
 
 import java.nio.charset.Charset
@@ -33,13 +33,11 @@ case class MediaType(
       (range.charset == Wildcard || charset.forall(_.equalsIgnoreCase(range.charset))) &&
       // #309: when the main or sub types are wildcard, not taking into account the parameters
       // #3253 from tapir: checking the parameters only if they are present in the range
-      (range.mainType == Wildcard || range.subType == Wildcard || range.otherParameters.isEmpty || (range.otherParameters.size == 1 && range.otherParameters
-        .contains("q")) || {
+      (range.mainType == Wildcard || range.subType == Wildcard || {
         // the q value needs to be ignored - it has a different purpose
-        val rangeParametersWithoutQ = range.otherParameters - "q"
+        val rangeParametersWithoutQ = range.otherParameters.filterNot { case (p, _) => p.equalsIgnoreCase("q") }
         // `otherParameters` needs to be fully equal to `range.otherParameters` (ignoring case)
-        val rangeOtherParametersLowerCased = rangeParametersWithoutQ.map(x => (x._1.toLowerCase, x._2.toLowerCase))
-        rangeOtherParametersLowerCased == otherParametersLowerCased
+        rangeParametersWithoutQ.isEmpty || caseFold(rangeParametersWithoutQ) == otherParametersLowerCased
       })
 
   def isApplication: Boolean = mainType.equalsIgnoreCase("application")
@@ -79,7 +77,7 @@ case class MediaType(
   }
 
   override def toString() = toStringCache
-  override lazy val hashCode: Int = toString.toLowerCase.hashCode
+  override lazy val hashCode: Int = CaseConversion.caseFold(toString).hashCode
 
   override def equals(that: Any): Boolean =
     that match {
@@ -91,8 +89,10 @@ case class MediaType(
   def equalsIgnoreParameters(that: MediaType): Boolean =
     mainType.equalsIgnoreCase(that.mainType) && subType.equalsIgnoreCase(that.subType)
 
-  private val otherParametersLowerCased: Map[String, String] =
-    otherParameters.map(x => (x._1.toLowerCase, x._2.toLowerCase))
+  private def caseFold(parameters: Map[String, String]): Map[String, String] =
+    parameters.map(x => (CaseConversion.caseFold(x._1), CaseConversion.caseFold(x._2)))
+
+  private val otherParametersLowerCased: Map[String, String] = caseFold(otherParameters)
 }
 
 /** For a description of the behavior of `apply`, `parse`, `safeApply` and `unsafeApply` methods, see [[sttp.model]]. */
@@ -109,7 +109,7 @@ object MediaType extends MediaTypes {
       .map(p => s"The charset must be set using the charset argument, not as a parameter: $p")
       .orElse(
         parameters.keys.toList
-          .groupBy(Patterns.toLowerCaseAscii)
+          .groupBy(CaseConversion.toLowerCaseAscii)
           .collectFirst {
             case (_, ps) if ps.size > 1 =>
               s"Multiple parameters with the same name, ignoring case: ${ps.mkString(", ")}"
@@ -156,7 +156,8 @@ object MediaType extends MediaTypes {
         // if there are nulls indicating no main and subtype then we expect a single * (group 3)
         // it's invalid according to rfc but is used by `HttpUrlConnection` https://bugs.openjdk.java.net/browse/JDK-8163921
         case (null, null, Wildcard) => (Wildcard, Wildcard)
-        case (mainType, subType, _) => (Patterns.toLowerCaseAscii(mainType), Patterns.toLowerCaseAscii(subType))
+        case (mainType, subType, _) =>
+          (CaseConversion.toLowerCaseAscii(mainType), CaseConversion.toLowerCaseAscii(subType))
       }
       Patterns
         .parseMediaTypeParameters(t, offset = typeSubtype.end())

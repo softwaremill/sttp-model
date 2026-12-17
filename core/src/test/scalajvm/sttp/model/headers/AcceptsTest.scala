@@ -193,6 +193,15 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
     )
   }
 
+  it should "read the q parameter ignoring case" in {
+    Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;Q=0.5, text/plain"))) shouldBe Right(
+      Seq(
+        ContentTypeRange("text", "plain", "*", EmptyParameters),
+        ContentTypeRange("text", "html", "*", Map("Q" -> "0.5"))
+      )
+    )
+  }
+
   it should "not parse parameters with the same name in a different case" in {
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=0.5;Q=0.3"))) shouldBe Left(
       """Multiple "Q" defined: "0.5" and: "0.3" for: "text/html;q=0.5;Q=0.3""""
