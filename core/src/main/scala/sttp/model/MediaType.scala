@@ -1,8 +1,7 @@
 package sttp.model
 
 import sttp.model.ContentTypeRange.Wildcard
-import sttp.model.internal.Patterns
-import sttp.model.internal.Rfc2616._
+import sttp.model.internal.{Patterns, Rfc9110}
 import sttp.model.internal.Validate._
 
 import java.nio.charset.Charset
@@ -69,11 +68,11 @@ case class MediaType(
     val sb = new java.lang.StringBuilder(32) // "application/json; charset=utf-8".length == 31 ;)
     sb.append(mainType).append('/').append(subType)
     charset match {
-      case x: Some[String] => sb.append("; charset=").append(x.value)
+      case x: Some[String] => Rfc9110.appendParameterValue(sb.append("; charset="), x.value)
       case _               => ()
     }
     otherParameters.foreach { case (p, v) =>
-      if (p != "charset") sb.append("; ").append(p).append('=').append(v)
+      if (p != "charset") Rfc9110.appendParameterValue(sb.append("; ").append(p).append('='), v)
       else ()
     }
     sb.toString
@@ -99,8 +98,27 @@ case class MediaType(
 /** For a description of the behavior of `apply`, `parse`, `safeApply` and `unsafeApply` methods, see [[sttp.model]]. */
 object MediaType extends MediaTypes {
 
+  private def validateParameterValue(name: String, v: String): Option[String] =
+    if (v.forall(Rfc9110.isQuotedStringCharacter)) None
+    else Some(s"Value of parameter $name can not contain control characters other than tab, or characters above 0xFF")
+
+  // toString writes the charset separately, and a receiver might use any of several same-named parameters
+  private def validateParameterNames(parameters: Map[String, String]): Option[String] =
+    parameters.keys
+      .find(_.equalsIgnoreCase("charset"))
+      .map(p => s"The charset must be set using the charset argument, not as a parameter: $p")
+      .orElse(
+        parameters.keys.toList
+          .groupBy(Patterns.toLowerCaseAscii)
+          .collectFirst {
+            case (_, ps) if ps.size > 1 =>
+              s"Multiple parameters with the same name, ignoring case: ${ps.mkString(", ")}"
+          }
+      )
+
   /** @throws IllegalArgumentException
-    *   If the main type or subt type contain illegal characters.
+    *   If the main type, sub type, charset or parameters contain illegal characters, or if parameter names repeat
+    *   (ignoring case) or include `charset`.
     */
   def unsafeApply(
       mainType: String,
@@ -116,12 +134,16 @@ object MediaType extends MediaTypes {
       charset: Option[String] = None,
       parameters: Map[String, String] = Map.empty
   ): Either[String, MediaType] =
-    validateToken("Main type", mainType)
-      .orElse(validateToken("Sub type", subType))
-      .orElse(charset.flatMap(validateToken("Charset", _)))
-      .orElse(parameters.collectFirst {
-        case (p, v) if validateToken(p, v).isDefined => validateToken(p, v).get
-      }) match {
+    Rfc9110
+      .validateToken("Main type", mainType)
+      .orElse(Rfc9110.validateToken("Sub type", subType))
+      .orElse(charset.flatMap(Rfc9110.validateToken("Charset", _)))
+      .orElse(
+        parameters.iterator
+          .map { case (p, v) => Rfc9110.validateToken("Parameter name", p).orElse(validateParameterValue(p, v)) }
+          .collectFirst { case Some(e) => e }
+      )
+      .orElse(validateParameterNames(parameters)) match {
       case None        => Right(apply(mainType, subType, charset, parameters))
       case Some(error) => Left(error)
     }
@@ -134,11 +156,15 @@ object MediaType extends MediaTypes {
         // if there are nulls indicating no main and subtype then we expect a single * (group 3)
         // it's invalid according to rfc but is used by `HttpUrlConnection` https://bugs.openjdk.java.net/browse/JDK-8163921
         case (null, null, Wildcard) => (Wildcard, Wildcard)
-        case (mainType, subType, _) => (mainType.toLowerCase, subType.toLowerCase)
+        case (mainType, subType, _) => (Patterns.toLowerCaseAscii(mainType), Patterns.toLowerCaseAscii(subType))
       }
       Patterns
         .parseMediaTypeParameters(t, offset = typeSubtype.end())
-        .map(params => MediaType(mainType, subType, params.get("charset"), params - "charset"))
+        .flatMap { params =>
+          val charsetName = params.keys.find(_.equalsIgnoreCase("charset"))
+          safeApply(mainType, subType, charsetName.map(params), charsetName.fold(params)(params - _)).left
+            .map(e => s"""$e for: "$t"""")
+        }
     } else Left(s"""No subtype found for: "$t"""")
   }
 

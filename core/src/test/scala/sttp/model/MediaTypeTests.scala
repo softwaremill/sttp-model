@@ -8,6 +8,8 @@ import sttp.model.ContentTypeRange.{AnyRange, EmptyParameters}
 import scala.collection.immutable.Seq
 
 class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyChecks {
+  private val TokenError = "must be non-empty and contain only ASCII letters, digits or any of: !#$%&'*+-.^_`|~"
+
   val parseMediaTypeData = List(
     "text/html" -> Right(MediaType.unsafeApply("text", "html")),
     "text/html; charset=UTF-8" -> Right(MediaType.unsafeApply("text", "html", Some("UTF-8"))),
@@ -17,13 +19,37 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     "text/html;" -> Right(MediaType.unsafeApply("text", "html")),
     "multipart/form-data" -> Right(MediaType.unsafeApply("multipart", "form-data")),
     "application/atom+xml" -> Right(MediaType.unsafeApply("application", "atom+xml")),
-    "te<t/plain" -> Left("""No subtype found for: "te<t/plain""""),
+    "te<t/plain" -> Left(s"""Main type $TokenError for: "te<t/plain""""),
     "text/plain; a=1; b=" -> Left("""Parameter is not formatted correctly: "b=" for: "text/plain; a=1; b=""""),
     "text/plain;a=1;b=2;charset=utf-8;b=5" -> Left(
       """Multiple "b" defined: "2" and: "5" for: "text/plain;a=1;b=2;charset=utf-8;b=5""""
     ),
     "text/plain;a=1;b=2;charset=utf-8;charset=iso-8859-1" -> Left(
       """Multiple "charset" defined: "utf-8" and: "iso-8859-1" for: "text/plain;a=1;b=2;charset=utf-8;charset=iso-8859-1""""
+    ),
+    "text/plain; charset=utf-8; CHARSET=latin1" -> Left(
+      """Multiple "CHARSET" defined: "utf-8" and: "latin1" for: "text/plain; charset=utf-8; CHARSET=latin1""""
+    ),
+    "text/plain; charset=\"a b\"" -> Left(
+      """Charset must be non-empty and contain only ASCII letters, digits or any of: !#$%&'*+-.^_`|~ for: "text/plain; charset="a b"""""
+    ),
+    "text/{x}" -> Left(s"""Sub type $TokenError for: "text/{x}""""),
+    "text/plain; a=\"x\ty\u0080\u00ff\"" -> Right(MediaType("text", "plain", None, Map("a" -> "x\ty\u0080\u00ff"))),
+    "text/plain; a=\"x\u007f\"" -> Left(
+      "Parameter is not formatted correctly: \"; a=\"x\u007f\"\" for: \"text/plain; a=\"x\u007f\"\""
+    ),
+    "text/plain; a=\"x\\\\y\"" -> Right(MediaType("text", "plain", None, Map("a" -> "x\\y"))),
+    "text/plain; a=\"\"" -> Right(MediaType("text", "plain", None, Map("a" -> ""))),
+    "text/plain; a{b=1" -> Left("""Parameter is not formatted correctly: "; a{b=1" for: "text/plain; a{b=1""""),
+    "text/plain; char\u017fet=utf-8" -> Left(
+      "Parameter is not formatted correctly: \"; char\u017fet=utf-8\" for: \"text/plain; char\u017fet=utf-8\""
+    ),
+    "text/plain; a={1}" -> Left("""Parameter is not formatted correctly: "; a={1}" for: "text/plain; a={1}""""),
+    "text/plain; a=\"x\"y" -> Left("""Parameter is not formatted correctly: "y" for: "text/plain; a="x"y""""),
+    "text/plain; a=\"x" -> Left("""Parameter is not formatted correctly: "; a="x" for: "text/plain; a="x""""),
+    "text/plain; a=\"x\\" -> Left("""Parameter is not formatted correctly: "; a="x\" for: "text/plain; a="x\""""),
+    "text/plain; a=\"x\\\r\"" -> Left(
+      "Parameter is not formatted correctly: \"; a=\"x\\\r\"\" for: \"text/plain; a=\"x\\\r\"\""
     )
   )
 
@@ -38,7 +64,10 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     MediaType.unsafeApply("text", "html", Some("utf-8")) -> "text/html; charset=utf-8",
     MediaType.unsafeApply("multipart", "form-data") -> "multipart/form-data",
     MediaType.unsafeApply("application", "atom+xml") -> "application/atom+xml",
-    MediaType.unsafeApply("text", "html", Some("utf-8"), Map("a" -> "1")) -> "text/html; charset=utf-8; a=1"
+    MediaType.unsafeApply("text", "html", Some("utf-8"), Map("a" -> "1")) -> "text/html; charset=utf-8; a=1",
+    MediaType("text", "plain", Some("a b")) -> "text/plain; charset=\"a b\"",
+    MediaType.unsafeApply("text", "plain", None, Map("a" -> "x\\y")) -> "text/plain; a=\"x\\\\y\"",
+    MediaType.unsafeApply("text", "plain", None, Map("a" -> "")) -> "text/plain; a=\"\""
   )
 
   for ((mediaType, expectedResult) <- serializeMediaTypeData) {
@@ -51,8 +80,68 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     MediaType.safeApply("text", "p=lain") should matchPattern { case Left(_) => }
     MediaType.safeApply("text", "plain", Some("UTF=8")) should matchPattern { case Left(_) => }
     MediaType.safeApply("text", "plain") shouldBe Right(MediaType.TextPlain)
-    MediaType.safeApply("text", "plain", None, Map("a" -> "{1}")) should matchPattern { case Left(_) => }
-    MediaType.safeApply("text", "plain", None, Map("a" -> "/1/")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("a" -> "1\r\n")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("a" -> "\u0100")) should matchPattern { case Left(_) => }
+  }
+
+  it should "not create a media type with an invalid parameter name" in {
+    MediaType.safeApply("text", "plain", None, Map("a;b" -> "1")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("a\r\nb" -> "1")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("\u010d\u010a" -> "1")) should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", None, Map("" -> "1")) should matchPattern { case Left(_) => }
+  }
+
+  it should "not create a media type with parameter names which differ only in case" in {
+    MediaType.safeApply("text", "plain", None, Map("a" -> "1", "A" -> "2")) shouldBe
+      Left("Multiple parameters with the same name, ignoring case: a, A")
+  }
+
+  it should "not create a media type with a charset parameter" in {
+    MediaType.safeApply("text", "plain", Some("utf-8"), Map("CHARSET" -> "latin1")) shouldBe
+      Left("The charset must be set using the charset argument, not as a parameter: CHARSET")
+    MediaType.safeApply("text", "plain", None, Map("Charset" -> "a b")) shouldBe
+      Left("The charset must be set using the charset argument, not as a parameter: Charset")
+  }
+
+  it should "not create a media type with a non-ASCII or empty type or charset" in {
+    MediaType.safeApply("t\u00e9xt", "plain") should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "") should matchPattern { case Left(_) => }
+    MediaType.safeApply("text", "plain", Some("\u0085")) should matchPattern { case Left(_) => }
+  }
+
+  it should "not parse a media type with control characters in a quoted parameter value" in {
+    MediaType.parse("text/plain; a=\"x\r\nInjected: y\"") should matchPattern { case Left(_) => }
+  }
+
+  it should "quote a parsed parameter value which is not a token when serializing" in {
+    MediaType.parse("text/plain; a=\"b; c=d\"").map(_.toString) shouldBe Right("text/plain; a=\"b; c=d\"")
+  }
+
+  it should "quote a parameter value which is not a token when serializing" in {
+    MediaType.safeApply("text", "plain", None, Map("a" -> "{1}", "b" -> "x\"y")).map(_.toString) shouldBe
+      Right("text/plain; a=\"{1}\"; b=\"x\\\"y\"")
+  }
+
+  it should "parse a quoted parameter value with an escaped character" in {
+    MediaType.parse("text/plain; a=\"x\\\"y\"").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"y"))
+  }
+
+  it should "parse a quoted token value and serialize it unquoted" in {
+    MediaType.parse("text/plain; charset=\"utf-8\"").map(_.toString) shouldBe Right("text/plain; charset=utf-8")
+  }
+
+  // guards against reading quoted-strings with a regex, which might overflow the stack for long values
+  it should "parse a long quoted parameter value with escaped characters" in {
+    val v = "x\\\"" * 40000
+    MediaType.parse(s"""text/plain; a="$v"""").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"" * 40000))
+  }
+
+  it should "parse a quoted parameter value with an escaped non-ASCII character" in {
+    MediaType.parse("text/plain; a=\"x\\\u0085y\"").map(_.otherParameters) shouldBe Right(Map("a" -> "x\u0085y"))
+  }
+
+  it should "parse the charset parameter ignoring case" in {
+    MediaType.parse("text/plain; Charset=utf-8").map(_.charset) shouldBe Right(Some("utf-8"))
   }
 
   it should "throw exceptions on invalid media types" in {

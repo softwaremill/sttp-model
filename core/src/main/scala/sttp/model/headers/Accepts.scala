@@ -1,7 +1,7 @@
 package sttp.model.headers
 
 import sttp.model.ContentTypeRange._
-import sttp.model.internal.Patterns
+import sttp.model.internal.{Patterns, Rfc9110}
 import sttp.model.internal.Validate._
 import sttp.model.{ContentTypeRange, Header, HeaderNames, MediaType}
 
@@ -88,9 +88,12 @@ object Accepts {
   private def parseAcceptCharsetEntry(entry: String): Either[String, (String, Float)] = {
     val name = Patterns.Type.matcher(entry)
     if (name.lookingAt()) {
-      Patterns
-        .parseMediaTypeParameters(entry, offset = name.end())
-        .flatMap(qValueFrom(_).map(name.group(1).toLowerCase -> _))
+      val charset = name.group(1)
+      Rfc9110.validateToken("Charset", charset).map(e => s"""$e for: "$entry"""").toLeft(()).flatMap { _ =>
+        Patterns
+          .parseMediaTypeParameters(entry, offset = name.end())
+          .flatMap(qValueFrom(_).map(Patterns.toLowerCaseAscii(charset) -> _))
+      }
     } else Left(s"""No charset found for: "$entry"""")
   }
 
