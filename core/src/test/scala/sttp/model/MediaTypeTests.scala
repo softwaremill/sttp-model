@@ -36,6 +36,8 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     "text/plain; a=\"x\u007f\"" -> Left(
       "Parameter is not formatted correctly: \"; a=\"x\u007f\"\" for: \"text/plain; a=\"x\u007f\"\""
     ),
+    "text/plain; a=\"x\\\\y\"" -> Right(MediaType("text", "plain", None, Map("a" -> "x\\y"))),
+    "text/plain; a=\"\"" -> Right(MediaType("text", "plain", None, Map("a" -> ""))),
     "text/plain; a={1}" -> Left("""Parameter is not formatted correctly: "a={1}" for: "text/plain; a={1}""""),
     "text/plain; a=\"x\"y" -> Left("""Parameter is not formatted correctly: "y" for: "text/plain; a="x"y""""),
     "text/plain; a=\"x" -> Left("""Parameter is not formatted correctly: "; a="x" for: "text/plain; a="x""""),
@@ -57,7 +59,9 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     MediaType.unsafeApply("multipart", "form-data") -> "multipart/form-data",
     MediaType.unsafeApply("application", "atom+xml") -> "application/atom+xml",
     MediaType.unsafeApply("text", "html", Some("utf-8"), Map("a" -> "1")) -> "text/html; charset=utf-8; a=1",
-    MediaType("text", "plain", Some("a b")) -> "text/plain; charset=\"a b\""
+    MediaType("text", "plain", Some("a b")) -> "text/plain; charset=\"a b\"",
+    MediaType.unsafeApply("text", "plain", None, Map("a" -> "x\\y")) -> "text/plain; a=\"x\\\\y\"",
+    MediaType.unsafeApply("text", "plain", None, Map("a" -> "")) -> "text/plain; a=\"\""
   )
 
   for ((mediaType, expectedResult) <- serializeMediaTypeData) {
