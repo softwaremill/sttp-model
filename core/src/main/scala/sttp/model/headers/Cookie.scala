@@ -2,7 +2,7 @@ package sttp.model.headers
 
 import sttp.model.Header
 import sttp.model.headers.Cookie.SameSite
-import sttp.model.internal.Rfc2616.validateToken
+import sttp.model.internal.Rfc9110.validateToken
 import sttp.model.internal.Validate._
 import sttp.model.internal.{Rfc2616, Validate}
 
@@ -53,11 +53,14 @@ object Cookie {
     val cs = List.newBuilder[Cookie]
     var i = 0
     while (i < ss.length) {
-      val vs = ss(i).split("=", 2)
-      (if (vs.length == 1) Cookie.safeApply(vs(0).trim, "")
-       else Cookie.safeApply(vs(0).trim, vs(1).trim)) match {
-        case Right(c)    => cs += c
-        case Left(error) => return Left(error)
+      // e.g. in "a=b; ", the segment after the last ; is blank
+      if (ss(i).trim.nonEmpty) {
+        val vs = ss(i).split("=", 2)
+        (if (vs.length == 1) Cookie.safeApply(vs(0).trim, "")
+         else Cookie.safeApply(vs(0).trim, vs(1).trim)) match {
+          case Right(c)    => cs += c
+          case Left(error) => return Left(error)
+        }
       }
       i += 1
     }

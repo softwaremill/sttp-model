@@ -22,7 +22,7 @@ class CookieTest extends AnyFlatSpec with Matchers {
     "x=y; Max-Age=123; Domain=example.com; Path=/x/z/y" -> Right(
       CookieWithMeta.unsafeApply("x", "y", maxAge = Some(123), domain = Some("example.com"), path = Some("/x/z/y"))
     ),
-    "" -> Right(CookieWithMeta.unsafeApply("", "")),
+    "" -> Left("Cookie name must be non-empty and contain only ASCII letters, digits or any of: !#$%&'*+-.^_`|~"),
     "x=y; Max-Age=z" -> Left("Max-Age cookie directive is not a number: z"),
     // #8: day name doesn't match actual value
     "x=y; Expires=Thu, 01-Jan-2114 00:00:10 GMT" -> Right(
@@ -127,6 +127,18 @@ class CookieTest extends AnyFlatSpec with Matchers {
 
   it should "not create a cookie containing control characters" in {
     Cookie.parse("x=y\ra=b") shouldBe Left("Cookie value can not contain control characters")
+  }
+
+  for (name <- List("", "\u010d\u010a", "\u00e9")) {
+    it should s"not create a cookie or a cookie directive with a non-token name: $name" in {
+      Cookie.safeApply(name, "y").isLeft shouldBe true
+      CookieWithMeta.safeApply(name, "y").isLeft shouldBe true
+      CookieValueWithMeta.safeApply("y", otherDirectives = Map(name -> None)).isLeft shouldBe true
+    }
+  }
+
+  it should "skip empty cookie pairs when parsing" in {
+    Cookie.parse("x=y;; a=b; ") shouldBe Right(List(Cookie("x", "y"), Cookie("a", "b")))
   }
 
   it should "not create a cookie with a value containing ;" in {

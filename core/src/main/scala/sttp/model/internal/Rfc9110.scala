@@ -15,4 +15,16 @@ private[model] object Rfc9110 {
           .replaceAll("\n", " ")
       )
   }
+
+  private val TokenCharacters = FastCharSet(
+    (('a' to 'z') ++ ('A' to 'Z') ++ ('0' to '9')).toSet ++ "!#$%&'*+-.^_`|~".toSet
+  )
+
+  private def isToken(v: String): Boolean = v.nonEmpty && v.forall(TokenCharacters.contains)
+
+  // https://www.rfc-editor.org/rfc/rfc9110#section-5.6.2
+  // stricter than Rfc2616.validateToken: also rejects empty and non-ASCII values
+  def validateToken(component: String, v: String): Option[String] =
+    if (isToken(v)) None
+    else Some(s"$component must be non-empty and contain only ASCII letters, digits or any of: !#$$%&'*+-.^_`|~")
 }
