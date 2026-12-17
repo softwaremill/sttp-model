@@ -2,7 +2,7 @@ package sttp.model.headers
 
 import sttp.model.Header
 import sttp.model.headers.Cookie.SameSite
-import sttp.model.internal.Rfc2616.validateToken
+import sttp.model.internal.Rfc9110.validateToken
 import sttp.model.internal.Validate._
 import sttp.model.internal.{Rfc2616, Validate}
 
@@ -33,6 +33,8 @@ object Cookie {
   private[model] def validateValue(value: String): Option[String] =
     if (AllowedValueCharacters.unapplySeq(value).isEmpty) {
       Some("Cookie value can not contain control characters")
+    } else if (value.contains(';')) {
+      Some("Cookie value can not contain ;")
     } else None
 
   /** @throws IllegalArgumentException
@@ -51,11 +53,14 @@ object Cookie {
     val cs = List.newBuilder[Cookie]
     var i = 0
     while (i < ss.length) {
-      val vs = ss(i).split("=", 2)
-      (if (vs.length == 1) Cookie.safeApply(vs(0).trim, "")
-       else Cookie.safeApply(vs(0).trim, vs(1).trim)) match {
-        case Right(c)    => cs += c
-        case Left(error) => return Left(error)
+      // blank segments (e.g. after a trailing "; ") hold no cookie
+      if (ss(i).trim.nonEmpty) {
+        val vs = ss(i).split("=", 2)
+        (if (vs.length == 1) Cookie.safeApply(vs(0).trim, "")
+         else Cookie.safeApply(vs(0).trim, vs(1).trim)) match {
+          case Right(c)    => cs += c
+          case Left(error) => return Left(error)
+        }
       }
       i += 1
     }
@@ -97,6 +102,11 @@ object CookieValueWithMeta {
       Some(s"Value of directive $directiveName name can contain any characters except ; and control characters")
     } else None
 
+  private def validateOtherDirective(directive: (String, Option[String])): Option[String] = {
+    val (name, value) = directive
+    validateToken("Cookie directive name", name).orElse(value.flatMap(validateDirectiveValue(name, _)))
+  }
+
   def unsafeApply(
       value: String,
       expires: Option[Instant] = None,
@@ -124,7 +134,8 @@ object CookieValueWithMeta {
     Cookie
       .validateValue(value)
       .orElse(path.flatMap(validateDirectiveValue("path", _)))
-      .orElse(domain.flatMap(validateDirectiveValue("domain", _))) match {
+      .orElse(domain.flatMap(validateDirectiveValue("domain", _)))
+      .orElse(otherDirectives.iterator.map(validateOtherDirective).collectFirst { case Some(e) => e }) match {
       case None => Right(apply(value, expires, maxAge, domain, path, secure, httpOnly, sameSite, otherDirectives))
       case Some(error) => Left(error)
     }
@@ -134,6 +145,9 @@ object CookieValueWithMeta {
   *
   * All `String` values should be already encoded (if necessary), as when serialised, they end up unmodified in the
   * header.
+  *
+  * Like `apply`, the setters (e.g. `value`, `domain`, `otherDirective`) don't validate; use `safeApply` or
+  * `unsafeApply` for untrusted input.
   */
 case class CookieWithMeta(
     name: String,
@@ -267,7 +281,8 @@ object CookieWithMeta {
     val (first, other) = (components.head.trim, components.tail)
     val (name, value) = splitkv(first)
     var result: Either[String, CookieWithMeta] = Right(CookieWithMeta.apply(name, value.getOrElse("")))
-    other.map(splitkv).foreach {
+    // blank segments (e.g. after a trailing "; ") hold no directive
+    other.filter(_.trim.nonEmpty).map(splitkv).foreach {
       case (ci"expires", Some(v)) =>
         Header.parseHttpDate(v) match {
           case Right(expires) => result = result.map(_.expires(Some(expires)))
@@ -291,7 +306,21 @@ object CookieWithMeta {
         }
       case (k, v) => result = result.map(_.otherDirective((k, v)))
     }
-    result
+    // apply and the setters used above don't validate
+    result.flatMap(c =>
+      safeApply(
+        c.name,
+        c.value,
+        c.expires,
+        c.maxAge,
+        c.domain,
+        c.path,
+        c.secure,
+        c.httpOnly,
+        c.sameSite,
+        c.otherDirectives
+      )
+    )
   }
 
   def unsafeParse(s: String): CookieWithMeta = parse(s).getOrThrow
