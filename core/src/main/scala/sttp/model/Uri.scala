@@ -32,8 +32,8 @@ import scala.collection.mutable
   * Instances can be created using the uri interpolator: `uri"..."` (see [[UriInterpolator]]), or the factory methods on
   * the [[Uri]] companion object.
   *
-  * The `apply`/`safeApply`/`unsafeApply` methods create absolute URIs; `http` and `https` URIs require a non-empty
-  * host. The `relative` methods creates a relative URI, given path/query/fragment components.
+  * The `apply`/`safeApply`/`unsafeApply` methods create absolute URIs; `safeApply`/`unsafeApply` reject an `http` or
+  * `https` URI with an empty host. The `relative` methods creates a relative URI, given path/query/fragment components.
   *
   * @param querySegments
   *   Either key-value pairs, single values, or plain query segments. Key value pairs will be serialized as `k=v`, and
@@ -357,7 +357,7 @@ case class Uri(
   * [[sttp.model]].
   *
   * The `safeApply` methods return a validation error if the scheme contains illegal characters or if the host is empty
-  * in an `http` or `https` uri. `parse` and `unsafeParse` validate the parsed uri in the same way.
+  * in an `http` or `https` uri. `parse` and `unsafeParse` also reject an `http` or `https` uri with an empty host.
   */
 object Uri extends UriInterpolator {
   private val AllowedSchemeCharacters = "[a-zA-Z][a-zA-Z0-9+-.]*".r
@@ -575,6 +575,7 @@ object Uri extends UriInterpolator {
       case Failure(t: Throwable) => throw t
     }
 
+  // not parse(uri).getOrThrow, to keep the exception types thrown by the interpolator
   def unsafeParse(uri: String): Uri = {
     val u = uri"$uri"
     validateParsed(u).foreach(e => throw new IllegalArgumentException(e))
