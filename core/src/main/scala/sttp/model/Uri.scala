@@ -744,6 +744,8 @@ object Uri extends UriInterpolator {
     private val IpV6Pattern = "[0-9a-fA-F:]+".r
 
     val Standard: Encoding = {
+      // e.g. in file:///etc/x; on JS, the platform's host encoding fails for an empty host
+      case ""                                          => ""
       case s @ IpV6Pattern() if s.count(_ == ':') >= 2 => s"[$s]"
       case s                                           => UriCompatibility.encodeDNSHost(s)
     }
