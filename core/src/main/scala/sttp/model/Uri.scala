@@ -73,13 +73,13 @@ case class Uri(
 
   def userInfo: Option[UserInfo] = authority.flatMap(_.userInfo)
 
-  /** Replace the host. Does not validate the new host value if it's nonempty. */
+  /** Replace the host. Does not validate the new host value. */
   def host(h: String): Uri = hostSegment(HostSegment(h))
 
-  /** Replace the host. Does not validate the new host value if it's nonempty. */
+  /** Replace the host. Does not validate the new host value. */
   def hostSegment(s: Segment): Uri = hostSegment(Some(s))
 
-  /** Replace the host. Does not validate the new host value if it's nonempty. */
+  /** Replace the host. Does not validate the new host value. */
   def hostSegment(s: Option[Segment]): Uri = this.copy(authority = authority match {
     case Some(a) => s.map(a.hostSegment(_))
     case None    => s.map(Authority(None, _, None))
@@ -584,10 +584,10 @@ object Uri extends UriInterpolator {
     /** Replace the user info. */
     def userInfo(ui: Option[UserInfo]): Authority = this.copy(userInfo = ui)
 
-    /** Replace the host. Does not validate the new host value if it's nonempty. */
+    /** Replace the host. Does not validate the new host value. */
     def host(h: String): Authority = hostSegment(HostSegment(h))
 
-    /** Replace the host. Does not validate the new host value if it's nonempty. */
+    /** Replace the host. Does not validate the new host value. */
     def hostSegment(s: Segment): Authority = this.copy(hostSegment = s)
 
     def host: String = hostSegment.v
