@@ -34,7 +34,8 @@ trait UriInterpolator {
       * specific URIs.
       *
       * @throws IllegalArgumentException
-      *   In case of a validation error. For a safe version, see [[Uri.parse()]].
+      *   In case of a validation error. Unlike [[Uri.parse()]], doesn't reject an `http` or `https` uri with an empty
+      *   host.
       */
     def uri(args: Any*): Uri = UriInterpolator.interpolate(sc, args*)
   }
