@@ -9,7 +9,7 @@ private[model] object Patterns {
   private val Token = "([a-zA-Z0-9-!#$%&'*+.^_`|~]+)"
   val Type: Pattern = Pattern.compile(s"$Token")
   val TypeSubtype: Pattern = Pattern.compile(s"$Token/$Token|([*])")
-  private val OpeningQuote = "(\")"
+  private val OpeningQuote = "\""
   // when group 2 (an unquoted value) is null, the value is a quoted-string, read by `readQuotedString`
   val Parameter: Pattern = Pattern.compile(s";\\s*(?:$Token=(?:$Token|$OpeningQuote))?")
   val QValue: Pattern = Pattern.compile("(0\\.?\\d{0,3}?|\\.\\d{1,3}?|1\\.0{1,3}?)")

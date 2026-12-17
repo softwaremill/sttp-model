@@ -102,8 +102,23 @@ object MediaType extends MediaTypes {
     if (v.forall(Rfc9110.isQuotedStringCharacter)) None
     else Some(s"Value of parameter $name can not contain control characters other than tab, or characters above 0xFF")
 
+  // toString writes the charset separately, and a receiver might use any of several same-named parameters
+  private def validateParameterNames(parameters: Map[String, String]): Option[String] =
+    parameters.keys
+      .find(_.equalsIgnoreCase("charset"))
+      .map(p => s"The charset must be set using the charset argument, not as a parameter: $p")
+      .orElse(
+        parameters.keys.toList
+          .groupBy(Patterns.toLowerCaseAscii)
+          .collectFirst {
+            case (_, ps) if ps.size > 1 =>
+              s"Multiple parameters with the same name, ignoring case: ${ps.mkString(", ")}"
+          }
+      )
+
   /** @throws IllegalArgumentException
-    *   If the main type, sub type, charset or parameters contain illegal characters.
+    *   If the main type, sub type, charset or parameters contain illegal characters, or if parameter names repeat
+    *   (ignoring case) or include `charset`.
     */
   def unsafeApply(
       mainType: String,
@@ -127,7 +142,8 @@ object MediaType extends MediaTypes {
         parameters.iterator
           .map { case (p, v) => Rfc9110.validateToken("Parameter name", p).orElse(validateParameterValue(p, v)) }
           .collectFirst { case Some(e) => e }
-      ) match {
+      )
+      .orElse(validateParameterNames(parameters)) match {
       case None        => Right(apply(mainType, subType, charset, parameters))
       case Some(error) => Left(error)
     }

@@ -32,6 +32,10 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
       """Charset must be non-empty and contain only ASCII letters, digits or any of: !#$%&'*+-.^_`|~ for: "text/plain; charset="a b"""""
     ),
     "text/{x}" -> Left("""No subtype found for: "text/{x}""""),
+    "text/plain; a=\"x\ty\u0080\u00ff\"" -> Right(MediaType("text", "plain", None, Map("a" -> "x\ty\u0080\u00ff"))),
+    "text/plain; a=\"x\u007f\"" -> Left(
+      "Parameter is not formatted correctly: \"; a=\"x\u007f\"\" for: \"text/plain; a=\"x\u007f\"\""
+    ),
     "text/plain; a={1}" -> Left("""Parameter is not formatted correctly: "a={1}" for: "text/plain; a={1}""""),
     "text/plain; a=\"x\"y" -> Left("""Parameter is not formatted correctly: "y" for: "text/plain; a="x"y""""),
     "text/plain; a=\"x" -> Left("""Parameter is not formatted correctly: "; a="x" for: "text/plain; a="x""""),
@@ -77,6 +81,18 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     MediaType.safeApply("text", "plain", None, Map("" -> "1")) should matchPattern { case Left(_) => }
   }
 
+  it should "not create a media type with parameter names which differ only in case" in {
+    MediaType.safeApply("text", "plain", None, Map("a" -> "1", "A" -> "2")) shouldBe
+      Left("Multiple parameters with the same name, ignoring case: a, A")
+  }
+
+  it should "not create a media type with a charset parameter" in {
+    MediaType.safeApply("text", "plain", Some("utf-8"), Map("CHARSET" -> "latin1")) shouldBe
+      Left("The charset must be set using the charset argument, not as a parameter: CHARSET")
+    MediaType.safeApply("text", "plain", None, Map("Charset" -> "a b")) shouldBe
+      Left("The charset must be set using the charset argument, not as a parameter: Charset")
+  }
+
   it should "not create a media type with a non-ASCII or empty type or charset" in {
     MediaType.safeApply("t\u00e9xt", "plain") should matchPattern { case Left(_) => }
     MediaType.safeApply("text", "") should matchPattern { case Left(_) => }
@@ -100,11 +116,11 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     MediaType.parse("text/plain; a=\"x\\\"y\"").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"y"))
   }
 
-  // guards against reading quoted-strings with a regex, which might overflow the stack for long values
   it should "parse a quoted token value and serialize it unquoted" in {
     MediaType.parse("text/plain; charset=\"utf-8\"").map(_.toString) shouldBe Right("text/plain; charset=utf-8")
   }
 
+  // guards against reading quoted-strings with a regex, which might overflow the stack for long values
   it should "parse a long quoted parameter value with escaped characters" in {
     val v = "x\\\"" * 40000
     MediaType.parse(s"""text/plain; a="$v"""").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"" * 40000))
