@@ -8,19 +8,31 @@ import sttp.model.{ContentTypeRange, Header, HeaderNames, MediaType}
 import scala.collection.immutable.{Map, Seq}
 
 object Accepts {
+  // each media type is combined with each charset, so the result's size is the product of the entry counts
+  private val MaxCombinations = 4096
+
+  private def validateCombinations(mediaTypes: Seq[(MediaType, Float)], charsets: Seq[(String, Float)]) =
+    if (mediaTypes.size.toLong * charsets.size > MaxCombinations)
+      Some(
+        s"Too many combinations of Accept and Accept-Charset entries: ${mediaTypes.size} * ${charsets.size}, the maximum is $MaxCombinations"
+      )
+    else None
+
+  /** Returns an error if the headers contain more than 4096 combinations of `Accept` and `Accept-Charset` entries. */
   def parse(headers: Seq[Header]): Either[String, Seq[ContentTypeRange]] =
     (parseAcceptHeader(headers), parseAcceptCharsetHeader(headers)) match {
-      case (Right(mts), Right(chs))         => Right(toContentTypeRanges(mts, chs))
+      case (Right(mts), Right(chs))         => validateCombinations(mts, chs).toLeft(toContentTypeRanges(mts, chs))
       case (Left(errorMts), Left(errorChs)) => Left(s"$errorMts\n$errorChs")
       case (Left(error), _)                 => Left(error)
       case (_, Left(error))                 => Left(error)
     }
 
-  def unsafeParse(headers: Seq[Header]): Seq[ContentTypeRange] =
-    toContentTypeRanges(
-      parseAcceptHeader(headers).getOrThrow,
-      parseAcceptCharsetHeader(headers).getOrThrow
-    )
+  def unsafeParse(headers: Seq[Header]): Seq[ContentTypeRange] = {
+    val mts = parseAcceptHeader(headers).getOrThrow
+    val chs = parseAcceptCharsetHeader(headers).getOrThrow
+    validateCombinations(mts, chs).foreach(e => throw new IllegalArgumentException(e))
+    toContentTypeRanges(mts, chs)
+  }
 
   private def toContentTypeRanges(
       mediaTypes: Seq[(MediaType, Float)],

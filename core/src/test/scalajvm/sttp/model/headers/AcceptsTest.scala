@@ -167,4 +167,20 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=0.1234"))) shouldBe Left(errorMsg("0.1234"))
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=1.0000"))) shouldBe Left(errorMsg("1.0000"))
   }
+
+  private def acceptHeaders(mediaTypes: Int, charsets: Int): Seq[Header] = Seq(
+    Header(HeaderNames.Accept, List.fill(mediaTypes)("a/b").mkString(",")),
+    Header(HeaderNames.AcceptCharset, List.fill(charsets)("c").mkString(","))
+  )
+
+  it should "parse up to 4096 combinations of media types and charsets" in {
+    Accepts.parse(acceptHeaders(64, 64)).map(_.size) shouldBe Right(4096)
+  }
+
+  it should "not parse more than 4096 combinations of media types and charsets" in {
+    val expectedError =
+      "Too many combinations of Accept and Accept-Charset entries: 65 * 64, the maximum is 4096"
+    Accepts.parse(acceptHeaders(65, 64)) shouldBe Left(expectedError)
+    the[IllegalArgumentException] thrownBy Accepts.unsafeParse(acceptHeaders(65, 64)) should have message expectedError
+  }
 }
