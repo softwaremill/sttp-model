@@ -179,12 +179,18 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
     )
   }
 
-  it should "not parse a charset which isn't a token" in {
-    Accepts.parse(Seq(Header(HeaderNames.AcceptCharset, "utf-8, \u00e9"))).isLeft shouldBe true
+  for (charset <- List("\u00e9", "\u212Aoi8-r")) {
+    it should s"not parse a charset which isn't a token: $charset" in {
+      Accepts.parse(Seq(Header(HeaderNames.AcceptCharset, s"utf-8, $charset"))) shouldBe Left(
+        s"""Charset must be non-empty and contain only ASCII letters, digits or any of: !#$$%&'*+-.^_`|~ for: "$charset""""
+      )
+    }
   }
 
-  it should "not parse a parameter value which isn't a token" in {
-    Accepts.parse(Seq(Header(HeaderNames.Accept, "text/plain; a=\u00e9"))).isLeft shouldBe true
+  it should "not parse a charset parameter with a name which isn't a token" in {
+    Accepts.parse(Seq(Header(HeaderNames.AcceptCharset, "utf-8; a@b=1"))) shouldBe Left(
+      """Parameter is not formatted correctly: "; a@b=1" for: "utf-8; a@b=1""""
+    )
   }
 
   it should "not parse parameters with the same name in a different case" in {

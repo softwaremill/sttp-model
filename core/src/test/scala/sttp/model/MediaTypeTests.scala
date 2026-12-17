@@ -40,6 +40,10 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     ),
     "text/plain; a=\"x\\\\y\"" -> Right(MediaType("text", "plain", None, Map("a" -> "x\\y"))),
     "text/plain; a=\"\"" -> Right(MediaType("text", "plain", None, Map("a" -> ""))),
+    "text/plain; a{b=1" -> Left("""Parameter is not formatted correctly: "; a{b=1" for: "text/plain; a{b=1""""),
+    "text/plain; char\u017fet=utf-8" -> Left(
+      "Parameter is not formatted correctly: \"; char\u017fet=utf-8\" for: \"text/plain; char\u017fet=utf-8\""
+    ),
     "text/plain; a={1}" -> Left("""Parameter is not formatted correctly: "; a={1}" for: "text/plain; a={1}""""),
     "text/plain; a=\"x\"y" -> Left("""Parameter is not formatted correctly: "y" for: "text/plain; a="x"y""""),
     "text/plain; a=\"x" -> Left("""Parameter is not formatted correctly: "; a="x" for: "text/plain; a="x""""),

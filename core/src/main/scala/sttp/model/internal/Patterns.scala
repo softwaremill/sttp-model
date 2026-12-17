@@ -31,8 +31,10 @@ private[model] object Patterns {
       if (name == null) {
         s = parameter.end()
       } else {
-        val token = parameter.group(2)
-        val (value, end) = token match {
+        if (!Rfc9110.isToken(name))
+          return Left(s"""Parameter is not formatted correctly: "${t.substring(s)}" for: "$t"""")
+        val unquotedValue = parameter.group(2)
+        val (value, end) = unquotedValue match {
           case null =>
             readQuotedString(t, parameter.end()) match {
               case Some(valueAndEnd) => valueAndEnd
@@ -41,8 +43,9 @@ private[model] object Patterns {
           case _ =>
             // If the token is 'single-quoted' it's invalid! But we're lenient and strip the quotes.
             val unquoted =
-              if (token.startsWith("'") && token.endsWith("'") && token.length > 2) token.substring(1, token.length - 1)
-              else token
+              if (unquotedValue.startsWith("'") && unquotedValue.endsWith("'") && unquotedValue.length > 2)
+                unquotedValue.substring(1, unquotedValue.length - 1)
+              else unquotedValue
             if (!Rfc9110.isToken(unquoted))
               return Left(s"""Parameter is not formatted correctly: "${t.substring(s)}" for: "$t"""")
             (unquoted, parameter.end())
