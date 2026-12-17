@@ -5,11 +5,12 @@ import java.util.regex.Pattern
 private[model] object Patterns {
 
   // tchar, see https://www.rfc-editor.org/rfc/rfc9110#section-5.6.2
+  // keep in sync with Rfc9110.TokenCharacters
   private val Token = "([a-zA-Z0-9-!#$%&'*+.^_`|~]+)"
   val Type: Pattern = Pattern.compile(s"$Token")
   val TypeSubtype: Pattern = Pattern.compile(s"$Token/$Token|([*])")
   private val OpeningQuote = "(\")"
-  // group 3 matches the opening quote of a quoted-string, which is then read by `readQuotedString`
+  // when group 2 (an unquoted value) is null, the value is a quoted-string, read by `readQuotedString`
   val Parameter: Pattern = Pattern.compile(s";\\s*(?:$Token=(?:$Token|$OpeningQuote))?")
   val QValue: Pattern = Pattern.compile("(0\\.?\\d{0,3}?|\\.\\d{1,3}?|1\\.0{1,3}?)")
 

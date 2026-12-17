@@ -32,6 +32,8 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
       """Charset must be non-empty and contain only ASCII letters, digits or any of: !#$%&'*+-.^_`|~ for: "text/plain; charset="a b"""""
     ),
     "text/{x}" -> Left("""No subtype found for: "text/{x}""""),
+    "text/plain; a={1}" -> Left("""Parameter is not formatted correctly: "a={1}" for: "text/plain; a={1}""""),
+    "text/plain; a=\"x\"y" -> Left("""Parameter is not formatted correctly: "y" for: "text/plain; a="x"y""""),
     "text/plain; a=\"x" -> Left("""Parameter is not formatted correctly: "; a="x" for: "text/plain; a="x""""),
     "text/plain; a=\"x\\" -> Left("""Parameter is not formatted correctly: "; a="x\" for: "text/plain; a="x\""""),
     "text/plain; a=\"x\\\r\"" -> Left(
@@ -99,9 +101,13 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
   }
 
   // guards against reading quoted-strings with a regex, which might overflow the stack for long values
+  it should "parse a quoted token value and serialize it unquoted" in {
+    MediaType.parse("text/plain; charset=\"utf-8\"").map(_.toString) shouldBe Right("text/plain; charset=utf-8")
+  }
+
   it should "parse a long quoted parameter value with escaped characters" in {
-    val v = "x\\\"" * 30000
-    MediaType.parse(s"""text/plain; a="$v"""").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"" * 30000))
+    val v = "x\\\"" * 40000
+    MediaType.parse(s"""text/plain; a="$v"""").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"" * 40000))
   }
 
   it should "parse a quoted parameter value with an escaped non-ASCII character" in {

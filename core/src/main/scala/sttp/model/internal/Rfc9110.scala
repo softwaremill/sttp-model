@@ -16,6 +16,7 @@ private[model] object Rfc9110 {
       )
   }
 
+  // keep in sync with Patterns.Token
   private val TokenCharacters = FastCharSet(
     (('a' to 'z') ++ ('A' to 'Z') ++ ('0' to '9')).toSet ++ "!#$%&'*+-.^_`|~".toSet
   )
@@ -34,7 +35,10 @@ private[model] object Rfc9110 {
   def isQuotedStringCharacter(c: Char): Boolean =
     c == '\t' || (c >= ' ' && c <= '~') || (c >= '\u0080' && c <= '\u00ff')
 
-  /** Appends a parameter value as a token, or as a quoted-string if it's not a valid token. */
+  /** Appends a parameter value as a token, or as a quoted-string if it's not a valid token. Characters for which
+    * `isQuotedStringCharacter` is false are appended as-is, so the result is a valid quoted-string only for validated
+    * values.
+    */
   def appendParameterValue(sb: java.lang.StringBuilder, v: String): java.lang.StringBuilder =
     if (isToken(v)) sb.append(v)
     else {

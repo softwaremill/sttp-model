@@ -172,4 +172,16 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
     Accepts.unsafeParse(Seq(Header(HeaderNames.Accept, "text/plain; a=\"b; c=d\""))).map(_.toString) shouldBe
       Seq("text/plain; a=\"b; c=d\"")
   }
+
+  it should "not parse parameter values with CR or LF" in {
+    Accepts.parse(Seq(Header(HeaderNames.Accept, "text/plain; a=\"x\r\ny\""))) shouldBe Left(
+      "Parameter is not formatted correctly: \"; a=\"x\r\ny\"\" for: \"text/plain; a=\"x\r\ny\"\""
+    )
+  }
+
+  it should "not parse parameters with the same name in a different case" in {
+    Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=0.5;Q=0.3"))) shouldBe Left(
+      """Multiple "Q" defined: "0.5" and: "0.3" for: "text/html;q=0.5;Q=0.3""""
+    )
+  }
 }
