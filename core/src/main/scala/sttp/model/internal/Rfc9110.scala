@@ -26,7 +26,7 @@ private[model] object Rfc9110 {
   // stricter than Rfc2616.validateToken: also rejects empty and non-ASCII values
   def validateToken(component: String, v: String): Option[String] =
     if (isToken(v)) None
-    else Some(s"$component must be non-empty and contain only letters, digits or any of: !#$$%&'*+-.^_`|~")
+    else Some(s"$component must be non-empty and contain only ASCII letters, digits or any of: !#$$%&'*+-.^_`|~")
 
   /** Characters allowed in a quoted-string, either directly or escaped (see
     * https://www.rfc-editor.org/rfc/rfc9110#section-5.6.4). `"` and `\` must be escaped.

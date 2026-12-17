@@ -24,6 +24,18 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     ),
     "text/plain;a=1;b=2;charset=utf-8;charset=iso-8859-1" -> Left(
       """Multiple "charset" defined: "utf-8" and: "iso-8859-1" for: "text/plain;a=1;b=2;charset=utf-8;charset=iso-8859-1""""
+    ),
+    "text/plain; charset=utf-8; CHARSET=latin1" -> Left(
+      """Multiple "CHARSET" defined: "utf-8" and: "latin1" for: "text/plain; charset=utf-8; CHARSET=latin1""""
+    ),
+    "text/plain; charset=\"a b\"" -> Left(
+      """Charset must be non-empty and contain only ASCII letters, digits or any of: !#$%&'*+-.^_`|~ for: "text/plain; charset="a b"""""
+    ),
+    "text/{x}" -> Left("""No subtype found for: "text/{x}""""),
+    "text/plain; a=\"x" -> Left("""Parameter is not formatted correctly: "; a="x" for: "text/plain; a="x""""),
+    "text/plain; a=\"x\\" -> Left("""Parameter is not formatted correctly: "; a="x\" for: "text/plain; a="x\""""),
+    "text/plain; a=\"x\\\r\"" -> Left(
+      "Parameter is not formatted correctly: \"; a=\"x\\\r\"\" for: \"text/plain; a=\"x\\\r\"\""
     )
   )
 
@@ -38,7 +50,8 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     MediaType.unsafeApply("text", "html", Some("utf-8")) -> "text/html; charset=utf-8",
     MediaType.unsafeApply("multipart", "form-data") -> "multipart/form-data",
     MediaType.unsafeApply("application", "atom+xml") -> "application/atom+xml",
-    MediaType.unsafeApply("text", "html", Some("utf-8"), Map("a" -> "1")) -> "text/html; charset=utf-8; a=1"
+    MediaType.unsafeApply("text", "html", Some("utf-8"), Map("a" -> "1")) -> "text/html; charset=utf-8; a=1",
+    MediaType("text", "plain", Some("a b")) -> "text/plain; charset=\"a b\""
   )
 
   for ((mediaType, expectedResult) <- serializeMediaTypeData) {
@@ -85,17 +98,18 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     MediaType.parse("text/plain; a=\"x\\\"y\"").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"y"))
   }
 
-  it should "parse a long quoted parameter value" in {
-    val v = "x" * 100000
-    MediaType.parse(s"""text/plain; a="$v"""").map(_.otherParameters) shouldBe Right(Map("a" -> v))
+  // guards against reading quoted-strings with a regex, which might overflow the stack for long values
+  it should "parse a long quoted parameter value with escaped characters" in {
+    val v = "x\\\"" * 30000
+    MediaType.parse(s"""text/plain; a="$v"""").map(_.otherParameters) shouldBe Right(Map("a" -> "x\"" * 30000))
   }
 
   it should "parse a quoted parameter value with an escaped non-ASCII character" in {
     MediaType.parse("text/plain; a=\"x\\\u0085y\"").map(_.otherParameters) shouldBe Right(Map("a" -> "x\u0085y"))
   }
 
-  it should "not parse a media type with a charset which is not a token" in {
-    MediaType.parse("text/plain; charset=\"a b\"") should matchPattern { case Left(_) => }
+  it should "parse the charset parameter ignoring case" in {
+    MediaType.parse("text/plain; Charset=utf-8").map(_.charset) shouldBe Right(Some("utf-8"))
   }
 
   it should "throw exceptions on invalid media types" in {

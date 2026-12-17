@@ -167,4 +167,9 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=0.1234"))) shouldBe Left(errorMsg("0.1234"))
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=1.0000"))) shouldBe Left(errorMsg("1.0000"))
   }
+
+  it should "quote parameter values which are not tokens when serializing parsed ranges" in {
+    Accepts.unsafeParse(Seq(Header(HeaderNames.Accept, "text/plain; a=\"b; c=d\""))).map(_.toString) shouldBe
+      Seq("text/plain; a=\"b; c=d\"")
+  }
 }

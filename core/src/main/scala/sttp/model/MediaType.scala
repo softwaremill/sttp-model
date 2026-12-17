@@ -100,10 +100,10 @@ object MediaType extends MediaTypes {
 
   private def validateParameterValue(name: String, v: String): Option[String] =
     if (v.forall(Rfc9110.isQuotedStringCharacter)) None
-    else Some(s"Value of parameter $name can not contain control characters or characters above 0xFF")
+    else Some(s"Value of parameter $name can not contain control characters other than tab, or characters above 0xFF")
 
   /** @throws IllegalArgumentException
-    *   If the main type or subt type contain illegal characters.
+    *   If the main type, sub type, charset or parameters contain illegal characters.
     */
   def unsafeApply(
       mainType: String,
@@ -140,11 +140,15 @@ object MediaType extends MediaTypes {
         // if there are nulls indicating no main and subtype then we expect a single * (group 3)
         // it's invalid according to rfc but is used by `HttpUrlConnection` https://bugs.openjdk.java.net/browse/JDK-8163921
         case (null, null, Wildcard) => (Wildcard, Wildcard)
-        case (mainType, subType, _) => (mainType.toLowerCase, subType.toLowerCase)
+        case (mainType, subType, _) => (Patterns.toLowerCaseAscii(mainType), Patterns.toLowerCaseAscii(subType))
       }
       Patterns
         .parseMediaTypeParameters(t, offset = typeSubtype.end())
-        .flatMap(params => safeApply(mainType, subType, params.get("charset"), params - "charset"))
+        .flatMap { params =>
+          val charsetName = params.keys.find(_.equalsIgnoreCase("charset"))
+          safeApply(mainType, subType, charsetName.map(params), charsetName.fold(params)(params - _)).left
+            .map(e => s"""$e for: "$t"""")
+        }
     } else Left(s"""No subtype found for: "$t"""")
   }
 

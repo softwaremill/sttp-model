@@ -14,7 +14,7 @@ class ContentTypeRangeTests extends AnyFlatSpec with Matchers {
   it should "quote parameter values which are not tokens when serializing" in {
     val range = ContentTypeRange("text", "plain", "*", Map("a" -> "b; c=d"))
     range.toString shouldBe "text/plain; a=\"b; c=d\""
-    range shouldNot be(ContentTypeRange("text", "plain", "*", Map("a" -> "b", "c" -> "d")))
+    ContentTypeRange("text", "plain", "a b", Map.empty).toString shouldBe "text/plain; charset=\"a b\""
   }
 
   it should "modify the range to any sub type" in {

@@ -4,9 +4,8 @@ import java.util.regex.Pattern
 
 private[model] object Patterns {
 
-  /** token can consist any char except separators defined in rfc https://tools.ietf.org/html/rfc2616#section-2.2
-    */
-  private val Token = "([a-zA-Z0-9-!#$%&'*+.^_`{|}~]+)"
+  // tchar, see https://www.rfc-editor.org/rfc/rfc9110#section-5.6.2
+  private val Token = "([a-zA-Z0-9-!#$%&'*+.^_`|~]+)"
   val Type: Pattern = Pattern.compile(s"$Token")
   val TypeSubtype: Pattern = Pattern.compile(s"$Token/$Token|([*])")
   private val OpeningQuote = "(\")"
@@ -16,6 +15,8 @@ private[model] object Patterns {
 
   def parseMediaTypeParameters(t: String, offset: Int): Either[String, Map[String, String]] = {
     var parameters: Map[String, String] = Map.empty
+    // parameter names are case-insensitive: lower-cased name -> value
+    var parametersLowerCased: Map[String, String] = Map.empty
     val parameter = Parameter.matcher(t)
     var s = offset
     val length = t.length
@@ -31,30 +32,43 @@ private[model] object Patterns {
         s = parameter.end()
       } else {
         val token = parameter.group(2)
-        var end = parameter.end()
-        val strippedToken = token match {
+        val (value, end) = token match {
           case null =>
-            readQuotedString(t, end) match {
-              case Some((value, valueEnd)) => end = valueEnd; value
+            readQuotedString(t, parameter.end()) match {
+              case Some(valueAndEnd) => valueAndEnd
               case None => return Left(s"""Parameter is not formatted correctly: "${t.substring(s)}" for: "$t"""")
             }
           case _ if token.startsWith("'") && token.endsWith("'") && token.length > 2 =>
             // If the token is 'single-quoted' it's invalid! But we're lenient and strip the quotes.
-            token.substring(1, token.length - 1)
-          case _ => token
+            (token.substring(1, token.length - 1), parameter.end())
+          case _ => (token, parameter.end())
         }
 
-        parameters.get(`name`) match {
+        val nameLowerCased = toLowerCaseAscii(name)
+        parametersLowerCased.get(nameLowerCased) match {
           case Some(duplicate) =>
-            return Left(s"""Multiple "$name" defined: "$duplicate" and: "$strippedToken" for: "$t"""")
+            return Left(s"""Multiple "$name" defined: "$duplicate" and: "$value" for: "$t"""")
           case _ => ()
         }
 
-        parameters += name -> strippedToken
+        parameters += name -> value
+        parametersLowerCased += nameLowerCased -> value
         s = end
       }
     }
     Right(parameters)
+  }
+
+  /** Lower-cases ASCII letters only, independently of the default locale (e.g. `I` stays `i` in a Turkish locale). */
+  def toLowerCaseAscii(s: String): String = {
+    val cs = s.toCharArray
+    var i = 0
+    while (i < cs.length) {
+      val c = cs(i)
+      if (c >= 'A' && c <= 'Z') cs(i) = (c + ('a' - 'A')).toChar
+      i += 1
+    }
+    new String(cs)
   }
 
   /** Reads the rest of a quoted-string, starting just after the opening quote.
