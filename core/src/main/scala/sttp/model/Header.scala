@@ -1,5 +1,7 @@
 package sttp.model
 
+import sttp.model.internal.CaseConversion
+
 import sttp.model.HeaderNames.SensitiveHeaders
 import sttp.model.headers.{
   AcceptEncoding,
@@ -13,7 +15,7 @@ import sttp.model.headers.{
   WWWAuthenticateChallenge
 }
 import sttp.model.internal.Validate
-import sttp.model.internal.Rfc2616.validateToken
+import sttp.model.internal.Rfc9110.validateToken
 import sttp.model.internal.Rfc9110.validateFieldValue
 import sttp.model.internal.Validate._
 
@@ -43,7 +45,7 @@ class Header(val name: String, val value: String) {
     *   Representation in the format: `[name]: [value]`.
     */
   override def toString: String = s"$name: $value"
-  override def hashCode(): Int = MurmurHash3.mixLast(name.toLowerCase.hashCode, value.hashCode)
+  override def hashCode(): Int = MurmurHash3.mixLast(CaseConversion.caseFold(name).hashCode, value.hashCode)
   override def equals(that: Any): Boolean =
     that match {
       case h: AnyRef if this.eq(h) => true

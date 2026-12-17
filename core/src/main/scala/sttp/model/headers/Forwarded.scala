@@ -1,6 +1,6 @@
 package sttp.model.headers
 
-import sttp.model.internal.Validate
+import sttp.model.internal.{CaseConversion, Validate}
 
 /** @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Forwarded */
 case class Forwarded(by: Option[String], `for`: Option[String], host: Option[String], proto: Option[String]) {
@@ -45,7 +45,7 @@ object Forwarded {
       val parts = headerValue.split(";").map(_.trim).toList
       val kvPairs = parts.map { part =>
         part.split("=").map(_.trim).toList match {
-          case key :: value :: Nil => Right(key.toLowerCase -> value)
+          case key :: value :: Nil => Right(CaseConversion.toLowerCaseAscii(key) -> value)
           case _                   => Left(s"Invalid part: $part")
         }
       }

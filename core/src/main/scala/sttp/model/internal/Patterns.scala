@@ -51,7 +51,7 @@ private[model] object Patterns {
             (unquoted, parameter.end())
         }
 
-        val nameLowerCased = toLowerCaseAscii(name)
+        val nameLowerCased = CaseConversion.toLowerCaseAscii(name)
         parametersLowerCased.get(nameLowerCased) match {
           case Some(duplicate) =>
             return Left(s"""Multiple "$name" defined: "$duplicate" and: "$value" for: "$t"""")
@@ -64,18 +64,6 @@ private[model] object Patterns {
       }
     }
     Right(parameters)
-  }
-
-  /** Lower-cases ASCII letters only, independently of the default locale (e.g. `I` stays `i` in a Turkish locale). */
-  def toLowerCaseAscii(s: String): String = {
-    val cs = s.toCharArray
-    var i = 0
-    while (i < cs.length) {
-      val c = cs(i)
-      if (c >= 'A' && c <= 'Z') cs(i) = (c + ('a' - 'A')).toChar
-      i += 1
-    }
-    new String(cs)
   }
 
   /** Reads the rest of a quoted-string, starting just after the opening quote.

@@ -38,7 +38,7 @@ private[model] object Rfc9110 {
     * `isQuotedStringCharacter` is false are appended as-is, so the result is a valid quoted-string only for validated
     * values.
     */
-  def appendParameterValue(sb: java.lang.StringBuilder, v: String): java.lang.StringBuilder =
+  def appendParameterValue(sb: java.lang.StringBuilder, v: String): Unit = {
     if (isToken(v)) sb.append(v)
     else {
       sb.append('"')
@@ -48,4 +48,6 @@ private[model] object Rfc9110 {
       }
       sb.append('"')
     }
+    ()
+  }
 }

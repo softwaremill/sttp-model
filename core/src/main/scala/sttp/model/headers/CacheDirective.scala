@@ -1,6 +1,6 @@
 package sttp.model.headers
 
-import sttp.model.internal.ParseUtils
+import sttp.model.internal.{CaseConversion, ParseUtils}
 import sttp.model.internal.Validate.RichEither
 
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
@@ -38,7 +38,7 @@ object CacheDirective {
   private val StaleIfErrorPattern = "stale-if-error=(\\d+)".r
 
   def parse(s: String): List[Either[String, CacheDirective]] = {
-    s.split(",").map(_.trim.toLowerCase).toList.map {
+    s.split(",").map(d => CaseConversion.toLowerCaseAscii(d.trim)).toList.map {
       case MaxAgePattern(c) =>
         ParseUtils.toIntOption(c).map(s => MaxAge(s.seconds)).toRight("Unable to parse string: %s".format(c))
       case MaxStalePattern(c) =>
