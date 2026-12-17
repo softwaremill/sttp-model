@@ -1,6 +1,7 @@
 package sttp.model
 
 import sttp.model.ContentTypeRange.{Wildcard, EmptyParameters}
+import sttp.model.internal.Rfc9110
 
 case class ContentTypeRange(mainType: String, subType: String, charset: String, otherParameters: Map[String, String]) {
   // required for binary compatibility
@@ -25,9 +26,9 @@ case class ContentTypeRange(mainType: String, subType: String, charset: String, 
   override def toString: String = {
     val sb = new java.lang.StringBuilder(32) // "application/json; charset=utf-8".length == 31 ;)
     sb.append(mainType).append('/').append(subType)
-    if (charset != Wildcard) sb.append("; charset=").append(charset)
+    if (charset != Wildcard) Rfc9110.appendParameterValue(sb.append("; charset="), charset)
     otherParameters.foreach { case (p, v) =>
-      if (p != "charset") sb.append("; ").append(p).append('=').append(v)
+      if (p != "charset") Rfc9110.appendParameterValue(sb.append("; ").append(p).append('='), v)
       else ()
     }
     sb.toString

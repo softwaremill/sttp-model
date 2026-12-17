@@ -11,6 +11,12 @@ class ContentTypeRangeTests extends AnyFlatSpec with Matchers {
     ContentTypeRange.exactNoCharset(MediaType.TextPlainUtf8).toString shouldBe "text/plain"
   }
 
+  it should "quote parameter values which are not tokens when serializing" in {
+    val range = ContentTypeRange("text", "plain", "*", Map("a" -> "b; c=d"))
+    range.toString shouldBe "text/plain; a=\"b; c=d\""
+    ContentTypeRange("text", "plain", "a b", Map.empty).toString shouldBe "text/plain; charset=\"a b\""
+  }
+
   it should "modify the range to any sub type" in {
     ContentTypeRange.exact(MediaType.TextPlainUtf8).anySubType.toString shouldBe "text/*; charset=utf-8"
     ContentTypeRange.exact(MediaType.TextPlain).anySubType.toString shouldBe "text/*"

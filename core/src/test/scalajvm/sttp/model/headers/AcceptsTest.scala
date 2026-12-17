@@ -145,7 +145,7 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
 
     val invalidAcceptCharset2 = Header(HeaderNames.AcceptCharset, "@@@")
     Accepts.parse(Seq(invalidAcceptCharset2)) shouldBe Left(
-      """No charset found for: "@@@""""
+      s"""Charset must be non-empty and contain only ASCII letters, digits or any of: !#$$%&'*+-.^_`|~ for: "@@@""""
     )
 
     val invalidAcceptCharset3 = Header(HeaderNames.AcceptCharset, "utf-8;q=XXX")
@@ -166,6 +166,37 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=123"))) shouldBe Left(errorMsg("123"))
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=0.1234"))) shouldBe Left(errorMsg("0.1234"))
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=1.0000"))) shouldBe Left(errorMsg("1.0000"))
+  }
+
+  it should "quote parameter values which are not tokens when serializing parsed ranges" in {
+    Accepts.unsafeParse(Seq(Header(HeaderNames.Accept, "text/plain; a=\"b; c=d\""))).map(_.toString) shouldBe
+      Seq("text/plain; a=\"b; c=d\"")
+  }
+
+  it should "not parse parameter values with CR or LF" in {
+    Accepts.parse(Seq(Header(HeaderNames.Accept, "text/plain; a=\"x\r\ny\""))) shouldBe Left(
+      "Parameter is not formatted correctly: \"; a=\"x\r\ny\"\" for: \"text/plain; a=\"x\r\ny\"\""
+    )
+  }
+
+  for (charset <- List("\u00e9", "\u212Aoi8-r")) {
+    it should s"not parse a charset which isn't a token: $charset" in {
+      Accepts.parse(Seq(Header(HeaderNames.AcceptCharset, s"utf-8, $charset"))) shouldBe Left(
+        s"""Charset must be non-empty and contain only ASCII letters, digits or any of: !#$$%&'*+-.^_`|~ for: "$charset""""
+      )
+    }
+  }
+
+  it should "not parse a charset parameter with a name which isn't a token" in {
+    Accepts.parse(Seq(Header(HeaderNames.AcceptCharset, "utf-8; a@b=1"))) shouldBe Left(
+      """Parameter is not formatted correctly: "; a@b=1" for: "utf-8; a@b=1""""
+    )
+  }
+
+  it should "not parse parameters with the same name in a different case" in {
+    Accepts.parse(Seq(Header(HeaderNames.Accept, "text/html;q=0.5;Q=0.3"))) shouldBe Left(
+      """Multiple "Q" defined: "0.5" and: "0.3" for: "text/html;q=0.5;Q=0.3""""
+    )
   }
 
   private def acceptHeaders(mediaTypes: Int, charsets: Int): Seq[Header] = Seq(
