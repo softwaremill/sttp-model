@@ -232,8 +232,9 @@ class UriTests extends AnyFunSuite with Matchers with TryValues with UriTestsExt
 
   for (s <- List("http:///a", "https://", "HTTP://:80/a")) {
     test(s"should not parse an http or https uri with an empty host: $s") {
-      Uri.parse(s).isLeft shouldBe true
-      an[IllegalArgumentException] shouldBe thrownBy(Uri.unsafeParse(s))
+      Uri.parse(s) shouldBe Left("Host cannot be empty in an http or https uri")
+      the[IllegalArgumentException] thrownBy Uri.unsafeParse(s) should have message
+        "Host cannot be empty in an http or https uri"
     }
   }
 
@@ -243,6 +244,7 @@ class UriTests extends AnyFunSuite with Matchers with TryValues with UriTestsExt
 
   val validationTestData = List(
     (() => Uri.unsafeApply("")) -> "host cannot be empty",
+    (() => Uri.unsafeApply("HTTPS", "")) -> "host cannot be empty in an http or https uri",
     (() => Uri.unsafeApply("h ttp", "example.org")) -> "scheme"
   )
 
