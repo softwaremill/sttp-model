@@ -145,7 +145,7 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
 
     val invalidAcceptCharset2 = Header(HeaderNames.AcceptCharset, "@@@")
     Accepts.parse(Seq(invalidAcceptCharset2)) shouldBe Left(
-      """No charset found for: "@@@""""
+      s"""Charset must be non-empty and contain only ASCII letters, digits or any of: !#$$%&'*+-.^_`|~ for: "@@@""""
     )
 
     val invalidAcceptCharset3 = Header(HeaderNames.AcceptCharset, "utf-8;q=XXX")
@@ -177,6 +177,14 @@ class AcceptsTest extends AnyFlatSpec with Matchers with TableDrivenPropertyChec
     Accepts.parse(Seq(Header(HeaderNames.Accept, "text/plain; a=\"x\r\ny\""))) shouldBe Left(
       "Parameter is not formatted correctly: \"; a=\"x\r\ny\"\" for: \"text/plain; a=\"x\r\ny\"\""
     )
+  }
+
+  it should "not parse a charset which isn't a token" in {
+    Accepts.parse(Seq(Header(HeaderNames.AcceptCharset, "utf-8, \u00e9"))).isLeft shouldBe true
+  }
+
+  it should "not parse a parameter value which isn't a token" in {
+    Accepts.parse(Seq(Header(HeaderNames.Accept, "text/plain; a=\u00e9"))).isLeft shouldBe true
   }
 
   it should "not parse parameters with the same name in a different case" in {

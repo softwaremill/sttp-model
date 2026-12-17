@@ -4,14 +4,13 @@ import java.util.regex.Pattern
 
 private[model] object Patterns {
 
-  // tchar, see https://www.rfc-editor.org/rfc/rfc9110#section-5.6.2
-  // keep in sync with Rfc9110.TokenCharacters
-  private val Token = "([a-zA-Z0-9-!#$%&'*+.^_`|~]+)"
-  val Type: Pattern = Pattern.compile(s"$Token")
-  val TypeSubtype: Pattern = Pattern.compile(s"$Token/$Token|([*])")
+  // only finds where a part ends; whether it's a valid token is checked using Rfc9110
+  private val Part = """([^\s;=",/]+)"""
+  val Type: Pattern = Pattern.compile(Part)
+  val TypeSubtype: Pattern = Pattern.compile(s"$Part/$Part|([*])")
   private val OpeningQuote = "\""
   // when group 2 (an unquoted value) is null, the value is a quoted-string, read by `readQuotedString`
-  val Parameter: Pattern = Pattern.compile(s";\\s*(?:$Token=(?:$Token|$OpeningQuote))?")
+  val Parameter: Pattern = Pattern.compile(s";\\s*(?:$Part=(?:$Part|$OpeningQuote))?")
   val QValue: Pattern = Pattern.compile("(0\\.?\\d{0,3}?|\\.\\d{1,3}?|1\\.0{1,3}?)")
 
   def parseMediaTypeParameters(t: String, offset: Int): Either[String, Map[String, String]] = {
@@ -39,10 +38,14 @@ private[model] object Patterns {
               case Some(valueAndEnd) => valueAndEnd
               case None => return Left(s"""Parameter is not formatted correctly: "${t.substring(s)}" for: "$t"""")
             }
-          case _ if token.startsWith("'") && token.endsWith("'") && token.length > 2 =>
+          case _ =>
             // If the token is 'single-quoted' it's invalid! But we're lenient and strip the quotes.
-            (token.substring(1, token.length - 1), parameter.end())
-          case _ => (token, parameter.end())
+            val unquoted =
+              if (token.startsWith("'") && token.endsWith("'") && token.length > 2) token.substring(1, token.length - 1)
+              else token
+            if (!Rfc9110.isToken(unquoted))
+              return Left(s"""Parameter is not formatted correctly: "${t.substring(s)}" for: "$t"""")
+            (unquoted, parameter.end())
         }
 
         val nameLowerCased = toLowerCaseAscii(name)

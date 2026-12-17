@@ -1,7 +1,7 @@
 package sttp.model.headers
 
 import sttp.model.ContentTypeRange._
-import sttp.model.internal.Patterns
+import sttp.model.internal.{Patterns, Rfc9110}
 import sttp.model.internal.Validate._
 import sttp.model.{ContentTypeRange, Header, HeaderNames, MediaType}
 
@@ -91,6 +91,9 @@ object Accepts {
       Patterns
         .parseMediaTypeParameters(entry, offset = name.end())
         .flatMap(qValueFrom(_).map(name.group(1).toLowerCase -> _))
+        .flatMap { case r @ (charset, _) =>
+          Rfc9110.validateToken("Charset", charset).map(e => s"""$e for: "$entry"""").toLeft(r)
+        }
     } else Left(s"""No charset found for: "$entry"""")
   }
 

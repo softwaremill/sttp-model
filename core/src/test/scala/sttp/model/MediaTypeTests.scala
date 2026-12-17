@@ -8,6 +8,8 @@ import sttp.model.ContentTypeRange.{AnyRange, EmptyParameters}
 import scala.collection.immutable.Seq
 
 class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyChecks {
+  private val TokenError = "must be non-empty and contain only ASCII letters, digits or any of: !#$%&'*+-.^_`|~"
+
   val parseMediaTypeData = List(
     "text/html" -> Right(MediaType.unsafeApply("text", "html")),
     "text/html; charset=UTF-8" -> Right(MediaType.unsafeApply("text", "html", Some("UTF-8"))),
@@ -17,7 +19,7 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     "text/html;" -> Right(MediaType.unsafeApply("text", "html")),
     "multipart/form-data" -> Right(MediaType.unsafeApply("multipart", "form-data")),
     "application/atom+xml" -> Right(MediaType.unsafeApply("application", "atom+xml")),
-    "te<t/plain" -> Left("""No subtype found for: "te<t/plain""""),
+    "te<t/plain" -> Left(s"""Main type $TokenError for: "te<t/plain""""),
     "text/plain; a=1; b=" -> Left("""Parameter is not formatted correctly: "b=" for: "text/plain; a=1; b=""""),
     "text/plain;a=1;b=2;charset=utf-8;b=5" -> Left(
       """Multiple "b" defined: "2" and: "5" for: "text/plain;a=1;b=2;charset=utf-8;b=5""""
@@ -31,14 +33,14 @@ class MediaTypeTests extends AnyFlatSpec with Matchers with TableDrivenPropertyC
     "text/plain; charset=\"a b\"" -> Left(
       """Charset must be non-empty and contain only ASCII letters, digits or any of: !#$%&'*+-.^_`|~ for: "text/plain; charset="a b"""""
     ),
-    "text/{x}" -> Left("""No subtype found for: "text/{x}""""),
+    "text/{x}" -> Left(s"""Sub type $TokenError for: "text/{x}""""),
     "text/plain; a=\"x\ty\u0080\u00ff\"" -> Right(MediaType("text", "plain", None, Map("a" -> "x\ty\u0080\u00ff"))),
     "text/plain; a=\"x\u007f\"" -> Left(
       "Parameter is not formatted correctly: \"; a=\"x\u007f\"\" for: \"text/plain; a=\"x\u007f\"\""
     ),
     "text/plain; a=\"x\\\\y\"" -> Right(MediaType("text", "plain", None, Map("a" -> "x\\y"))),
     "text/plain; a=\"\"" -> Right(MediaType("text", "plain", None, Map("a" -> ""))),
-    "text/plain; a={1}" -> Left("""Parameter is not formatted correctly: "a={1}" for: "text/plain; a={1}""""),
+    "text/plain; a={1}" -> Left("""Parameter is not formatted correctly: "; a={1}" for: "text/plain; a={1}""""),
     "text/plain; a=\"x\"y" -> Left("""Parameter is not formatted correctly: "y" for: "text/plain; a="x"y""""),
     "text/plain; a=\"x" -> Left("""Parameter is not formatted correctly: "; a="x" for: "text/plain; a="x""""),
     "text/plain; a=\"x\\" -> Left("""Parameter is not formatted correctly: "; a="x\" for: "text/plain; a="x\""""),
