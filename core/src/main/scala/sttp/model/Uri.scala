@@ -356,12 +356,16 @@ case class Uri(
 /** For a general description of the behavior of `apply`, `parse`, `safeApply` and `unsafeApply` methods, see
   * [[sttp.model]].
   *
-  * The `safeApply` methods return a validation error if the scheme contains illegal characters or if the host is empty.
+  * The `safeApply` methods return a validation error if the scheme contains illegal characters or if the host is empty
+  * in an `http` or `https` uri.
   */
 object Uri extends UriInterpolator {
   private val AllowedSchemeCharacters = "[a-zA-Z][a-zA-Z0-9+-.]*".r
   private def validateHost(host: Option[String]): Option[String] =
     host.flatMap(h => if (h.isEmpty) Some("Host cannot be empty") else None)
+  // https://www.rfc-editor.org/rfc/rfc9110#section-4.2; other schemes, e.g. file, allow an empty host
+  private def validateHttpHost(scheme: Option[String], host: Option[String]): Option[String] =
+    if (scheme.exists(s => s.equalsIgnoreCase("http") || s.equalsIgnoreCase("https"))) validateHost(host) else None
   private def validateScheme(scheme: Option[String]) = scheme.flatMap { s =>
     if (AllowedSchemeCharacters.unapplySeq(s).isEmpty)
       Some("Scheme can only contain alphanumeric characters, +, - and .")
@@ -415,7 +419,7 @@ object Uri extends UriInterpolator {
       querySegments: Seq[QuerySegment],
       fragmentSegment: Option[Segment]
   ): Either[String, Uri] =
-    Validate.all(validateScheme(Some(scheme)), validateHost(authority.map(_.hostSegment.v)))(
+    Validate.all(validateScheme(Some(scheme)), validateHttpHost(Some(scheme), authority.map(_.hostSegment.v)))(
       apply(
         Some(scheme),
         authority,
@@ -563,12 +567,16 @@ object Uri extends UriInterpolator {
 
   def parse(uri: String): Either[String, Uri] =
     Try(uri"$uri") match {
-      case Success(u)            => Right(u)
+      case Success(u)            => validateHttpHost(u.scheme, u.authority.map(_.hostSegment.v)).toLeft(u)
       case Failure(e: Exception) => Left(e.getMessage)
       case Failure(t: Throwable) => throw t
     }
 
-  def unsafeParse(uri: String): Uri = uri"$uri"
+  def unsafeParse(uri: String): Uri = {
+    val u = uri"$uri"
+    validateHttpHost(u.scheme, u.authority.map(_.hostSegment.v)).foreach(e => throw new IllegalArgumentException(e))
+    u
+  }
 
   //
 

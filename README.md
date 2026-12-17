@@ -53,7 +53,7 @@ Most classes contain both serialisation & parsing functionality, following these
 * `.toString` returns a representation of the model class in a format as in an HTTP request/response. For example,
   for an uri this will be `http://...`, for a header `[name]: [value]`, etc.
 * `[SthCompanionObject].parse(serialized: String): Either[String, Sth]`: returns an error message, or an instance of
-  the model class
+  the model class; the parsed values are validated as in `safeApply`
 * `[SthCompanionObject].unsafeApply(values)`: creates an instance of the model class; validates the input values and in 
   case of an error, *throws an exception*. An error could be e.g. that the input values contain characters outside
   the allowed range

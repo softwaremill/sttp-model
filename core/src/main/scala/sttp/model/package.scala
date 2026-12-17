@@ -5,7 +5,7 @@ package sttp
   *   - `.toString` returns a representation of the model class in a format as in an HTTP request/response. For example,
   *     for an uri this will be `http://...`, for a header `[name]: [value]`, etc.
   *   - `[SthCompanionObject].parse(serialized: String): Either[String, Sth]`: returns an error message or an instance
-  *     of the model class
+  *     of the model class; the parsed values are validated as in `safeApply`
   *   - `[SthCompanionObject].unsafeParse(serialized: String): Sth`: returns an instance of the model class or in case
   *     of an error, *throws an exception*.
   *   - `[SthCompanionObject].unsafeApply(values)`: creates an instance of the model class; validates the input values
