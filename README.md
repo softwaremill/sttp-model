@@ -2,7 +2,7 @@
 
 [![Ideas, suggestions, problems, questions](https://img.shields.io/badge/Discourse-ask%20question-blue)](https://softwaremill.community/c/sttp-client)
 [![CI](https://github.com/softwaremill/sttp-model/workflows/CI/badge.svg)](https://github.com/softwaremill/sttp-model/actions?query=workflow%3ACI+branch%3Amaster)
-[![Maven Central](https://maven-badges.herokuapp.com/maven-central/com.softwaremill.sttp.model/core_2.12/badge.svg)](https://maven-badges.herokuapp.com/maven-central/com.softwaremill.sttp.model/core_2.13)
+[![Maven Central](https://maven-badges.sml.io/maven-central/com.softwaremill.sttp.model/core_2.12/badge.svg)](https://maven-badges.sml.io/maven-central/com.softwaremill.sttp.model/core_2.13)
 
 sttp is a family of Scala HTTP-related projects, and currently includes:
 
